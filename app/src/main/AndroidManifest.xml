@@ -41,6 +41,13 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".app.presentation.discord.DiscordLoginActivity"
+            android:exported="false"
+            android:label="@string/discord_login_title"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
+            android:theme="@style/Theme.MusicPlayer" />
+
         <service android:name=".PlaybackService"
             android:foregroundServiceType="mediaPlayback"
             android:enabled="true"
