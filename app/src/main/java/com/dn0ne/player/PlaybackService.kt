@@ -17,6 +17,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
+import com.dn0ne.player.app.data.discord.DiscordRichPresence
 import com.dn0ne.player.core.data.Settings
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -210,6 +211,7 @@ class EqualizerController(context: Context) {
 class PlaybackService : MediaSessionService() {
     private var mediaSession: MediaSession? = null
     private val equalizerController = get<EqualizerController>()
+    private var discordRichPresence: DiscordRichPresence? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -236,6 +238,12 @@ class PlaybackService : MediaSessionService() {
                 }
             }
         })
+
+        discordRichPresence = DiscordRichPresence(
+            context = applicationContext,
+            settings = get(),
+            httpClient = get()
+        ).also { it.attach(player) }
 
         SleepTimer.addOnFinishCallback {
             player.stop()
@@ -270,6 +278,8 @@ class PlaybackService : MediaSessionService() {
 
     override fun onDestroy() {
         equalizerController.releaseEqualizer()
+        discordRichPresence?.release()
+        discordRichPresence = null
         SleepTimer.stop()
         mediaSession?.run {
             player.release()

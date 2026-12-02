@@ -329,4 +329,20 @@
 
     <string name="copy_error">Скопировать ошибку</string>
     <string name="select_all">Выбрать все</string>
+
+    <string name="discord">Discord</string>
+    <string name="discord_supporting_text">Rich presence, аккаунт</string>
+    <string name="discord_rich_presence">Rich presence</string>
+    <string name="discord_rich_presence_explain">Показывать текущий трек в профиле Discord</string>
+    <string name="discord_account">Аккаунт Discord</string>
+    <string name="discord_logged_in">Вход выполнен</string>
+    <string name="discord_not_logged_in">Вход не выполнен</string>
+    <string name="discord_log_in">Войти</string>
+    <string name="discord_log_out">Выйти</string>
+    <string name="discord_login_title">Вход в Discord</string>
+    <string name="discord_login_success">Вход в Discord выполнен</string>
+    <string name="discord_application_id">ID приложения</string>
+    <string name="discord_application_id_explain">Нужен для отображения обложки. Создайте приложение на discord.com/developers и вставьте его ID сюда</string>
+    <string name="discord_note">Перед включением</string>
+    <string name="discord_note_text">Rich presence работает через вход в ваш аккаунт Discord внутри приложения. Discord официально не поддерживает это для сторонних приложений, поэтому используйте на свой риск. Токен входа хранится только на этом устройстве. Для поиска обложки имена исполнителя и альбома отправляются в Deezer.</string>
 </resources>

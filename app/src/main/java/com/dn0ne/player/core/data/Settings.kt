@@ -56,6 +56,10 @@ class Settings(context: Context) {
 
     private val gridPlaylistsKey = "grid-playlists"
 
+    private val discordRpcEnabledKey = "discord-rpc-enabled"
+    private val discordTokenKey = "discord-token"
+    private val discordApplicationIdKey = "discord-application-id"
+
     var handleAudioFocus: Boolean
         get() = sharedPreferences.getBoolean(handleAudioFocusKey, true)
         set(value) {
@@ -386,5 +390,52 @@ class Settings(context: Context) {
             putBoolean(gridPlaylistsKey, value)
             apply()
         }
+    }
+
+    private val _discordRpcEnabled = MutableStateFlow(
+        sharedPreferences.getBoolean(discordRpcEnabledKey, false)
+    )
+    val discordRpcEnabled = _discordRpcEnabled.asStateFlow()
+    fun updateDiscordRpcEnabled(value: Boolean) {
+        _discordRpcEnabled.update { value }
+        with(sharedPreferences.edit()) {
+            putBoolean(discordRpcEnabledKey, value)
+            apply()
+        }
+    }
+
+    private val _discordToken = MutableStateFlow(
+        sharedPreferences.getString(discordTokenKey, null)
+    )
+    val discordToken = _discordToken.asStateFlow()
+    fun updateDiscordToken(value: String?) {
+        _discordToken.update { value }
+        with(sharedPreferences.edit()) {
+            if (value == null) remove(discordTokenKey) else putString(discordTokenKey, value)
+            apply()
+        }
+    }
+
+    private val _discordApplicationId = MutableStateFlow(
+        sharedPreferences.getString(discordApplicationIdKey, null)
+            ?: DEFAULT_DISCORD_APPLICATION_ID
+    )
+    val discordApplicationId = _discordApplicationId.asStateFlow()
+    fun updateDiscordApplicationId(value: String) {
+        val trimmed = value.trim()
+        _discordApplicationId.update { trimmed }
+        with(sharedPreferences.edit()) {
+            putString(discordApplicationIdKey, trimmed)
+            apply()
+        }
+    }
+
+    companion object {
+        /**
+         * Application ID of a Discord app (https://discord.com/developers/applications)
+         * used to proxy cover art images. Can be overridden in settings.
+         * Leave empty to show presence without images unless the user sets one.
+         */
+        const val DEFAULT_DISCORD_APPLICATION_ID = ""
     }
 }

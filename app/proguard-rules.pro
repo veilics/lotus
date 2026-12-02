@@ -35,3 +35,6 @@
 -dontwarn javax.imageio.stream.ImageInputStream
 -dontwarn javax.imageio.stream.ImageOutputStream
 -dontwarn javax.swing.filechooser.FileFilter
+-keepclassmembers class * {
+    @android.webkit.JavascriptInterface <methods>;
+}

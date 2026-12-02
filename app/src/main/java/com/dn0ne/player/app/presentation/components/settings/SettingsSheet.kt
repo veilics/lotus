@@ -24,6 +24,7 @@ import androidx.compose.material.icons.rounded.ArrowBackIosNew
 import androidx.compose.material.icons.rounded.ColorLens
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Lyrics
+import androidx.compose.material.icons.rounded.Podcasts
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Radar
 import androidx.compose.material.icons.rounded.TableChart
@@ -195,6 +196,14 @@ fun SettingsSheet(
                                     onClick = {
                                         navController.navigate(SettingsRoutes.Lyrics)
                                     }
+                                ),
+                                SettingsItem(
+                                    title = context.resources.getString(R.string.discord),
+                                    supportingText = context.resources.getString(R.string.discord_supporting_text),
+                                    icon = Icons.Rounded.Podcasts,
+                                    onClick = {
+                                        navController.navigate(SettingsRoutes.Discord)
+                                    }
                                 )
                             )
                         }
@@ -285,6 +294,16 @@ fun SettingsSheet(
                     )
                 }
 
+                composable<SettingsRoutes.Discord> {
+                    DiscordSettings(
+                        settings = state.settings,
+                        onBackClick = {
+                            navController.navigateUp()
+                        },
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+
                 composable<SettingsRoutes.About> {
                     AboutPage(
                         onBackClick = {
@@ -320,6 +339,9 @@ sealed interface SettingsRoutes {
 
     @Serializable
     data object Lyrics : SettingsRoutes
+
+    @Serializable
+    data object Discord : SettingsRoutes
 
     @Serializable
     data object About : SettingsRoutes
