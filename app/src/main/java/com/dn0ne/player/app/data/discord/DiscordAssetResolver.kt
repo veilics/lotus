@@ -103,7 +103,7 @@ class DiscordAssetResolver(
             val response = client.post(
                 "https://discord.com/api/v10/applications/$applicationId/external-assets"
             ) {
-                header(HttpHeaders.Authorization, token)
+                header(HttpHeaders.Authorization, "Bearer $token")
                 contentType(ContentType.Application.Json)
                 setBody(buildJsonObject {
                     put("urls", JsonArray(missing.map { JsonPrimitive(it) }))

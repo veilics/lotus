@@ -12,6 +12,9 @@ import com.dn0ne.player.app.presentation.components.topbar.Tab
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 
 class Settings(context: Context) {
     private val sharedPreferences = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
@@ -408,15 +411,24 @@ class Settings(context: Context) {
         }
     }
 
-    private val _discordToken = MutableStateFlow(discordTokenStore.read())
-    val discordToken = _discordToken.asStateFlow()
+    private val _discordCredentials = MutableStateFlow(
+        discordTokenStore.read()?.let {
+            runCatching { Json.decodeFromString<DiscordCredentials>(it) }.getOrNull()
+        }
+    )
+    val discordCredentials = _discordCredentials.asStateFlow()
 
-    /** Saves the token (encrypted). Only cleared when the user logs out. */
-    fun updateDiscordToken(value: String?) {
-        _discordToken.update { value }
-        discordTokenStore.write(value)
+    /** Saves the sign-in (encrypted). Only cleared when the user logs out. */
+    fun updateDiscordCredentials(value: DiscordCredentials?) {
+        _discordCredentials.update { value }
+        discordTokenStore.write(value?.let { Json.encodeToString(it) })
         _discordLoginRejected.update { false }
     }
+
+    /** OAuth state between opening Discord's sign-in page and its callback. */
+    var discordPendingLogin: String?
+        get() = discordTokenStore.readPending()
+        set(value) = discordTokenStore.writePending(value)
 
     private val _discordUsername = MutableStateFlow(
         sharedPreferences.getString(discordUsernameKey, null)

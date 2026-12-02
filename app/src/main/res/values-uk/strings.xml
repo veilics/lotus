@@ -342,9 +342,11 @@
     <string name="discord_login_title">Вхід у Discord</string>
     <string name="discord_login_success">Вхід у Discord виконано</string>
     <string name="discord_application_id">ID застосунку</string>
-    <string name="discord_application_id_explain">Потрібен для показу обкладинки. Створіть застосунок на discord.com/developers і вставте його ID сюди</string>
+    <string name="discord_application_id_explain">ID вашого застосунку Discord. Див. кроки налаштування нижче</string>
     <string name="discord_note">Перед увімкненням</string>
-    <string name="discord_note_text">Rich presence працює через вхід у ваш акаунт Discord всередині додатку. Discord офіційно не підтримує це для сторонніх додатків, тому використовуйте на власний ризик. Вхід зберігається в зашифрованому вигляді лише на цьому пристрої, і ви залишаєтеся в системі, доки не вийдете. Для пошуку обкладинки імена виконавця та альбому надсилаються до Deezer.</string>
-    <string name="discord_login_rejected">Discord не прийняв збережений вхід. Вийдіть і увійдіть знову</string>
+    <string name="discord_note_text">Використовується офіційний вхід Discord для застосунків, тому Lotus не бачить ваш пароль або токен акаунта. Вхід зберігається в зашифрованому вигляді лише на цьому пристрої й оновлюється автоматично, доки ви не вийдете. Для пошуку обкладинки імена виконавця та альбому надсилаються до Deezer.</string>
+    <string name="discord_login_rejected">Discord не прийняв вхід. Вийдіть і увійдіть знову</string>
     <string name="discord_logged_in_as">Вхід виконано: %1$s</string>
+    <string name="discord_setup_title">Одноразове налаштування</string>
+    <string name="discord_setup_steps">1. Відкрийте discord.com/developers/applications, виберіть свій застосунок (або створіть новий з назвою Lotus) і скопіюйте його Application ID у поле вище.\n2. У розділі Social SDK → Getting Started заповніть і надішліть форму, щоб увімкнути Social SDK.\n3. У розділі OAuth2 увімкніть Public Client.\n4. У розділі OAuth2 → Redirects додайте цю адресу та збережіть:</string>
 </resources>

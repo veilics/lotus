@@ -42,11 +42,23 @@
         </activity>
 
         <activity
-            android:name=".app.presentation.discord.DiscordLoginActivity"
-            android:exported="false"
-            android:label="@string/discord_login_title"
+            android:name=".app.presentation.discord.DiscordAuthCallbackActivity"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:taskAffinity=""
+            android:excludeFromRecents="true"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
-            android:theme="@style/Theme.MusicPlayer" />
+            android:theme="@style/Theme.MusicPlayer">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:scheme="lotus-auth"
+                    android:host="discord"
+                    android:path="/callback" />
+            </intent-filter>
+        </activity>
 
         <service android:name=".PlaybackService"
             android:foregroundServiceType="mediaPlayback"

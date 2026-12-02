@@ -18,10 +18,10 @@ object DiscordAccount {
         data class Error(val message: String) : Result
     }
 
-    /** Asks Discord who the token belongs to, like Kizzy does after login. */
+    /** Asks Discord who the OAuth2 access token belongs to. */
     suspend fun check(client: HttpClient, token: String): Result = try {
         val response = client.get("https://discord.com/api/v10/users/@me") {
-            header(HttpHeaders.Authorization, token)
+            header(HttpHeaders.Authorization, "Bearer $token")
         }
         when (response.status) {
             HttpStatusCode.OK -> {

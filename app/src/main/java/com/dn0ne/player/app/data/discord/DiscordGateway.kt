@@ -57,6 +57,7 @@ class DiscordGateway(
 
     private var job: Job? = null
     private var currentToken: String? = null
+    private var applicationId: String = ""
 
     // Session state used to resume instead of identifying again
     @Volatile private var sessionId: String? = null
@@ -72,10 +73,12 @@ class DiscordGateway(
     val isConnected: Boolean
         get() = job?.isActive == true
 
-    fun connect(token: String) {
-        if (job?.isActive == true && currentToken == token) return
+    /** [token] is an OAuth2 access token from Discord's official sign-in. */
+    fun connect(token: String, applicationId: String) {
+        if (job?.isActive == true && currentToken == token && this.applicationId == applicationId) return
         disconnect()
         currentToken = token
+        this.applicationId = applicationId
         job = scope.launch { runLoop(token) }
     }
 
@@ -110,8 +113,8 @@ class DiscordGateway(
             try {
                 runSession(token)
             } catch (e: AuthFailedException) {
-                Log.w(TAG, "Discord rejected the saved login, not retrying")
-                DiscordStatus.set("Discord rejected the login (4004)")
+                Log.w(TAG, "Discord rejected the access token")
+                DiscordStatus.set("Discord rejected the sign-in token (4004)")
                 clearSession()
                 onAuthFailed()
                 return
@@ -261,27 +264,25 @@ class DiscordGateway(
         put("d", sequence)
     }
 
-    // Byte-for-byte the identify payload Kizzy sends (a widely used Android
-    // rich presence app), including its "largeThreshold" key
+    // OAuth2 (Social SDK) identify, as used by Metrolist and Discord's SDK
     private fun identify(token: String) = buildJsonObject {
         put("op", OP_IDENTIFY)
         put("d", buildJsonObject {
-            put("capabilities", 65)
-            put("compress", false)
-            put("largeThreshold", 100)
+            put("token", "Bearer $token")
+            put("intents", 0)
             put("properties", buildJsonObject {
-                put("browser", "Discord Client")
-                put("device", "ktor")
-                put("os", "Windows")
+                put("os", "Android")
+                put("browser", "Discord Android")
+                put("device", applicationId)
             })
-            put("token", token)
+            put("compress", false)
         })
     }
 
     private fun resume(token: String, sessionId: String, sequence: Long) = buildJsonObject {
         put("op", OP_RESUME)
         put("d", buildJsonObject {
-            put("token", token)
+            put("token", "Bearer $token")
             put("session_id", sessionId)
             put("seq", sequence)
         })
@@ -290,14 +291,13 @@ class DiscordGateway(
     private fun presenceUpdate(activity: JsonElement) = buildJsonObject {
         put("op", OP_PRESENCE_UPDATE)
         put("d", buildJsonObject {
-            // Same field order and defaults as Kizzy
+            put("since", 0)
             put(
                 "activities",
                 if (activity is JsonObject) JsonArray(listOf(activity)) else JsonArray(emptyList())
             )
-            put("afk", true)
-            put("since", 0)
             put("status", "online")
+            put("afk", false)
         })
     }
 

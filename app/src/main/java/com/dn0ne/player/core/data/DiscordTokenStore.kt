@@ -12,12 +12,15 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 /**
- * Stores the Discord token encrypted with a hardware-backed Android Keystore
+ * Stores the Discord sign-in encrypted with a hardware-backed Android Keystore
  * key, so it can't be read from the app's data or a backup. The file is also
  * excluded from backups (see backup_rules.xml / data_extraction_rules.xml).
  */
 internal class DiscordTokenStore(context: Context) {
-    private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).also {
+        // Earlier test builds stored a raw account token under this key
+        it.edit().remove("token").apply()
+    }
 
     fun read(): String? {
         val stored = prefs.getString(TOKEN_KEY, null) ?: return null
@@ -54,6 +57,14 @@ internal class DiscordTokenStore(context: Context) {
         }
     }
 
+    fun readPending(): String? = prefs.getString(PENDING_KEY, null)
+
+    fun writePending(value: String?) {
+        prefs.edit().apply {
+            if (value == null) remove(PENDING_KEY) else putString(PENDING_KEY, value)
+        }.commit() // must survive the app being killed while the browser is open
+    }
+
     private fun getOrCreateKey(): SecretKey {
         val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
         (keyStore.getEntry(KEY_ALIAS, null) as? KeyStore.SecretKeyEntry)?.let {
@@ -77,7 +88,9 @@ internal class DiscordTokenStore(context: Context) {
     private companion object {
         const val TAG = "DiscordTokenStore"
         const val PREFS_NAME = "discord-auth"
-        const val TOKEN_KEY = "token"
+        // v2: OAuth credentials; older test builds stored a raw account token
+        const val TOKEN_KEY = "oauth-credentials"
+        const val PENDING_KEY = "pending-login"
         const val KEY_ALIAS = "lotus-discord-token"
         const val ANDROID_KEYSTORE = "AndroidKeyStore"
         const val TRANSFORMATION = "AES/GCM/NoPadding"

@@ -4,8 +4,10 @@ import android.content.Context
 import androidx.media3.common.C
 import androidx.media3.common.Player
 import com.dn0ne.player.R
+import com.dn0ne.player.core.data.DiscordCredentials
 import com.dn0ne.player.core.data.Settings
 import io.ktor.client.HttpClient
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
@@ -46,18 +48,10 @@ class DiscordRichPresence(
     private val assets = DiscordAssetResolver(httpClient)
     private val gateway = DiscordGateway(
         scope = scope,
-        onAuthFailed = {
-            // Keep the saved login (only the user logs out), but stop using it
-            // until the app restarts so a bad token isn't retried over and over
-            settings.updateDiscordLoginRejected(true)
-            settings.discordToken.value?.let { token ->
-                scope.launch {
-                    val result = DiscordAccount.check(httpClient, token)
-                    DiscordStatus.set("Login check after rejection: $result")
-                }
-            }
-        }
+        onAuthFailed = { scope.launch { handleRejectedToken() } }
     )
+
+    @Volatile private var lastForcedRefreshAt = 0L
 
     private val nowPlaying = MutableStateFlow<NowPlaying?>(null)
     private var player: Player? = null
@@ -122,21 +116,15 @@ class DiscordRichPresence(
         scope.launch {
             combine(
                 settings.discordRpcEnabled,
-                settings.discordToken,
-                settings.discordApplicationId,
+                settings.discordCredentials,
                 settings.discordLoginRejected,
                 nowPlaying.debounce(1_000)
-            ) { enabled, token, applicationId, loginRejected, track ->
-                State(enabled && !loginRejected, token, applicationId, track)
+            ) { enabled, credentials, loginRejected, track ->
+                State(enabled && !loginRejected, credentials, track)
             }.collectLatest { state ->
-                val token = state.token
-                if (!state.enabled || token.isNullOrBlank()) {
-                    DiscordStatus.set(
-                        when {
-                            token.isNullOrBlank() -> "Not logged in"
-                            else -> "Off"
-                        }
-                    )
+                val credentials = state.credentials
+                if (!state.enabled || credentials == null) {
+                    DiscordStatus.set(if (credentials == null) "Not signed in" else "Off")
                     gateway.setActivity(null)
                     gateway.disconnect()
                     return@collectLatest
@@ -152,46 +140,73 @@ class DiscordRichPresence(
                     return@collectLatest
                 }
 
-                gateway.connect(token)
-                val applicationId = state.applicationId.takeIf { it.matches(SNOWFLAKE) } ?: ""
-                gateway.setActivity(buildActivity(track, token, applicationId))
+                // Renew the token ahead of expiry; saving it restarts this flow
+                if (credentials.expiresWithin(REFRESH_AHEAD_MS) && refreshCredentials(credentials)) {
+                    return@collectLatest
+                }
+
+                gateway.connect(credentials.accessToken, credentials.applicationId)
+                gateway.setActivity(buildActivity(track, credentials))
             }
         }
     }
 
     private data class State(
         val enabled: Boolean,
-        val token: String?,
-        val applicationId: String,
+        val credentials: DiscordCredentials?,
         val track: NowPlaying?
     )
 
+    /** Returns true if new credentials were saved. */
+    private suspend fun refreshCredentials(credentials: DiscordCredentials): Boolean {
+        val refreshToken = credentials.refreshToken ?: return false
+        return try {
+            DiscordStatus.set("Renewing Discord sign-in…")
+            val renewed = DiscordOAuth.refresh(httpClient, credentials.applicationId, refreshToken)
+            settings.updateDiscordCredentials(renewed)
+            DiscordStatus.set("Discord sign-in renewed")
+            true
+        } catch (e: DiscordOAuth.InvalidGrantException) {
+            DiscordStatus.set("Discord sign-in expired, sign in again")
+            settings.updateDiscordLoginRejected(true)
+            false
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            DiscordStatus.set("Couldn't renew sign-in: ${e.message}")
+            false
+        }
+    }
+
+    private suspend fun handleRejectedToken() {
+        val credentials = settings.discordCredentials.value ?: return
+        val now = System.currentTimeMillis()
+        // Try renewing once; if Discord rejects the fresh token too, stop
+        if (now - lastForcedRefreshAt > 10 * 60_000L) {
+            lastForcedRefreshAt = now
+            if (refreshCredentials(credentials)) return
+        }
+        settings.updateDiscordLoginRejected(true)
+    }
+
     private suspend fun buildActivity(
         track: NowPlaying,
-        token: String,
-        applicationId: String
+        credentials: DiscordCredentials,
     ): JsonObject {
-        val images = if (applicationId.isNotBlank()) {
-            val cover = assets.findCoverUrl(track.artist, track.album, track.title)
-            assets.toDiscordAssets(
-                applicationId = applicationId,
-                token = token,
-                urls = listOfNotNull(cover, APP_ICON_URL)
-            ).let { converted ->
-                (cover?.let { converted[it] }) to converted[APP_ICON_URL]
-            }
-        } else {
-            null to null
-        }
-        val (largeImage, smallImage) = images
+        val applicationId = credentials.applicationId
+        val cover = assets.findCoverUrl(track.artist, track.album, track.title)
+        val converted = assets.toDiscordAssets(
+            applicationId = applicationId,
+            token = credentials.accessToken,
+            urls = listOfNotNull(cover, APP_ICON_URL)
+        )
+        val largeImage = cover?.let { converted[it] }
+        val smallImage = converted[APP_ICON_URL]
 
         return buildJsonObject {
             put("name", APP_NAME)
             put("type", ACTIVITY_TYPE_LISTENING)
-            // Only reference the application when its images actually worked
-            if (applicationId.isNotBlank() && (largeImage != null || smallImage != null)) {
-                put("application_id", applicationId)
-            }
+            put("application_id", applicationId)
 
             put("details", fit(track.title))
             track.artist?.let { put("state", fit(it)) }
@@ -231,7 +246,7 @@ class DiscordRichPresence(
     private companion object {
         const val APP_NAME = "Lotus"
         const val ACTIVITY_TYPE_LISTENING = 2
-        val SNOWFLAKE = Regex("\\d{17,20}")
+        const val REFRESH_AHEAD_MS = 24 * 60 * 60_000L
         const val IDLE_DISCONNECT_DELAY_MS = 10 * 60_000L
         const val APP_ICON_URL =
             "https://raw.githubusercontent.com/dn0ne/lotus/master/fastlane/metadata/android/en-US/images/icon.png"

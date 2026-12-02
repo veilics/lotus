@@ -1,9 +1,7 @@
 package com.dn0ne.player.app.presentation.components.settings
 
-import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.Intent
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -13,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.ArrowBackIosNew
@@ -34,22 +33,24 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import com.dn0ne.player.R
-import com.dn0ne.player.app.data.discord.DiscordAccount
+import com.dn0ne.player.app.data.discord.DiscordOAuth
 import com.dn0ne.player.app.data.discord.DiscordStatus
-import io.ktor.client.HttpClient
-import org.koin.compose.koinInject
 import com.dn0ne.player.app.presentation.components.NoteCard
-import com.dn0ne.player.app.presentation.components.snackbar.SnackbarController
-import com.dn0ne.player.app.presentation.components.snackbar.SnackbarEvent
 import com.dn0ne.player.app.presentation.components.topbar.ColumnWithCollapsibleTopBar
-import com.dn0ne.player.app.presentation.discord.DiscordLoginActivity
 import com.dn0ne.player.core.data.Settings
+import io.ktor.client.HttpClient
 import kotlinx.coroutines.launch
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import org.koin.compose.koinInject
+
+private val SNOWFLAKE = Regex("\\d{17,20}")
 
 @Composable
 fun DiscordSettings(
@@ -100,43 +101,31 @@ fun DiscordSettings(
             .safeDrawingPadding()
     ) {
         val coroutineScope = rememberCoroutineScope()
-        val isEnabled by settings.discordRpcEnabled.collectAsState()
-        val token by settings.discordToken.collectAsState()
-        val isLoggedIn = !token.isNullOrBlank()
-        val loginRejected by settings.discordLoginRejected.collectAsState()
-
         val httpClient = koinInject<HttpClient>()
+        val isEnabled by settings.discordRpcEnabled.collectAsState()
+        val credentials by settings.discordCredentials.collectAsState()
+        val isLoggedIn = credentials != null
+        val loginRejected by settings.discordLoginRejected.collectAsState()
         val username by settings.discordUsername.collectAsState()
-        val loginLauncher = rememberLauncherForActivityResult(
-            ActivityResultContracts.StartActivityForResult()
-        ) { result ->
-            val newToken = result.data?.getStringExtra(DiscordLoginActivity.EXTRA_TOKEN)
-            if (result.resultCode == Activity.RESULT_OK && !newToken.isNullOrBlank()) {
-                coroutineScope.launch {
-                    DiscordStatus.set("Got login, checking it with Discord…")
-                    when (val check = DiscordAccount.check(httpClient, newToken)) {
-                        is DiscordAccount.Result.Invalid -> {
-                            DiscordStatus.set("Discord says the new login is invalid")
-                            return@launch
-                        }
-                        is DiscordAccount.Result.Valid -> {
-                            DiscordStatus.set("Login OK: ${check.username}")
-                            settings.updateDiscordUsername(check.username)
-                        }
-                        is DiscordAccount.Result.Error -> {
-                            DiscordStatus.set("Couldn't check login (${check.message}), saving anyway")
-                        }
-                    }
-                    settings.updateDiscordToken(newToken)
-                    settings.updateDiscordRpcEnabled(true)
-                    SnackbarController.sendEvent(
-                        SnackbarEvent(message = R.string.discord_login_success)
+        val applicationId by settings.discordApplicationId.collectAsState()
+        val hasValidApplicationId = applicationId.matches(SNOWFLAKE)
+
+        val openLogin: () -> Unit = {
+            if (!hasValidApplicationId) {
+                DiscordStatus.set("Enter your Discord application ID first")
+            } else {
+                val pending = DiscordOAuth.newPendingLogin(applicationId)
+                settings.discordPendingLogin = Json.encodeToString(pending)
+                try {
+                    context.startActivity(
+                        Intent(Intent.ACTION_VIEW, DiscordOAuth.authorizeUri(pending))
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     )
+                    DiscordStatus.set("Opened Discord sign-in")
+                } catch (e: ActivityNotFoundException) {
+                    DiscordStatus.set("No browser found to open Discord sign-in")
                 }
             }
-        }
-        val openLogin = {
-            loginLauncher.launch(Intent(context, DiscordLoginActivity::class.java))
         }
 
         SettingSwitch(
@@ -151,6 +140,23 @@ fun DiscordSettings(
                     settings.updateDiscordRpcEnabled(it)
                 }
             },
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        OutlinedTextField(
+            value = applicationId,
+            onValueChange = { value ->
+                settings.updateDiscordApplicationId(value.filter { it.isDigit() })
+            },
+            label = {
+                Text(text = context.resources.getString(R.string.discord_application_id))
+            },
+            supportingText = {
+                Text(text = context.resources.getString(R.string.discord_application_id_explain))
+            },
+            singleLine = true,
+            enabled = !isLoggedIn,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             modifier = Modifier.fillMaxWidth()
         )
 
@@ -189,12 +195,17 @@ fun DiscordSettings(
             }
 
             FilledTonalButton(
+                enabled = isLoggedIn || hasValidApplicationId,
                 onClick = {
-                    if (isLoggedIn) {
+                    val current = credentials
+                    if (current != null) {
                         settings.updateDiscordRpcEnabled(false)
-                        settings.updateDiscordToken(null)
+                        settings.updateDiscordCredentials(null)
                         settings.updateDiscordUsername(null)
-                        DiscordLoginActivity.clearDiscordWebSession()
+                        DiscordStatus.set("Signed out")
+                        coroutineScope.launch {
+                            DiscordOAuth.revoke(httpClient, current)
+                        }
                     } else {
                         openLogin()
                     }
@@ -216,33 +227,27 @@ fun DiscordSettings(
             modifier = Modifier.fillMaxWidth()
         )
 
-        val applicationId by settings.discordApplicationId.collectAsState()
-        OutlinedTextField(
-            value = applicationId,
-            onValueChange = { value ->
-                settings.updateDiscordApplicationId(value.filter { it.isDigit() })
-            },
-            label = {
-                Text(text = context.resources.getString(R.string.discord_application_id))
-            },
-            supportingText = {
-                Text(text = context.resources.getString(R.string.discord_application_id_explain))
-            },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            modifier = Modifier.fillMaxWidth()
-        )
-
         NoteCard(
-            label = context.resources.getString(R.string.discord_note),
+            label = context.resources.getString(R.string.discord_setup_title),
             leadingIcon = Icons.Rounded.Info,
             modifier = Modifier.fillMaxWidth()
         ) {
+            Text(
+                text = context.resources.getString(R.string.discord_setup_steps),
+                style = MaterialTheme.typography.bodyMedium
+            )
+            SelectionContainer {
+                Text(
+                    text = DiscordOAuth.REDIRECT_URI,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontFamily = FontFamily.Monospace,
+                    modifier = Modifier.padding(vertical = 8.dp)
+                )
+            }
             Text(
                 text = context.resources.getString(R.string.discord_note_text),
                 style = MaterialTheme.typography.bodyMedium
             )
         }
-
     }
 }
