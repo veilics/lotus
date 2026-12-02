@@ -174,7 +174,7 @@ class DiscordGateway(
                 }
 
                 val reason = closeReason.await()
-                if (reason?.code == CLOSE_AUTHENTICATION_FAILED) {
+                if (reason?.code == CLOSE_AUTHENTICATION_FAILED.toShort()) {
                     throw AuthFailedException()
                 }
                 Log.d(TAG, "Gateway closed: $reason")
