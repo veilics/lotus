@@ -111,6 +111,7 @@ class DiscordGateway(
                 runSession(token)
             } catch (e: AuthFailedException) {
                 Log.w(TAG, "Discord rejected the saved login, not retrying")
+                DiscordStatus.set("Discord rejected the login (4004)")
                 clearSession()
                 onAuthFailed()
                 return
@@ -118,6 +119,7 @@ class DiscordGateway(
                 throw e
             } catch (e: Exception) {
                 Log.w(TAG, "Gateway connection failed: ${e.message}")
+                DiscordStatus.set("Connection failed: ${e.javaClass.simpleName} ${e.message ?: ""}")
             }
 
             // A session that stayed up for a while resets the backoff
@@ -132,6 +134,7 @@ class DiscordGateway(
     private suspend fun runSession(token: String) {
         val url = resumeGatewayUrl?.let { "$it/?v=10&encoding=json" } ?: GATEWAY_URL
 
+        DiscordStatus.set("Connecting to Discord…")
         client.webSocket(url) {
             val heartbeatAcked = AtomicBoolean(true)
             var heartbeatJob: Job? = null
@@ -147,6 +150,9 @@ class DiscordGateway(
                 presenceJob = launch {
                     activity.filterNotNull().collect {
                         sendJson(presenceUpdate(it))
+                        DiscordStatus.set(
+                            if (it is JsonObject) "Connected, status sent" else "Connected, status cleared"
+                        )
                         // Discord allows only a few presence updates per
                         // minute; StateFlow keeps just the latest one meanwhile
                         delay(PRESENCE_MIN_INTERVAL_MS)
@@ -195,6 +201,7 @@ class DiscordGateway(
                             when (message["t"]?.jsonPrimitive?.contentOrNull) {
                                 "READY" -> {
                                     val data = message["d"]?.jsonObject
+                                    DiscordStatus.set("Connected, waiting for track")
                                     sessionId = data?.get("session_id")
                                         ?.jsonPrimitive?.contentOrNull
                                     resumeGatewayUrl = data?.get("resume_gateway_url")
@@ -232,6 +239,7 @@ class DiscordGateway(
                 val reason = closeReason.await()
                 val code = reason?.code?.toInt()
                 Log.d(TAG, "Gateway closed: $reason")
+                DiscordStatus.set("Discord closed the connection: ${reason?.code} ${reason?.message ?: ""}")
                 when (code) {
                     CLOSE_AUTHENTICATION_FAILED -> throw AuthFailedException()
                     // These codes mean the session can't be resumed

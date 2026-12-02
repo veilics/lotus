@@ -125,6 +125,12 @@ class DiscordRichPresence(
             }.collectLatest { state ->
                 val token = state.token
                 if (!state.enabled || token.isNullOrBlank()) {
+                    DiscordStatus.set(
+                        when {
+                            token.isNullOrBlank() -> "Not logged in"
+                            else -> "Off"
+                        }
+                    )
                     gateway.setActivity(null)
                     gateway.disconnect()
                     return@collectLatest
@@ -132,6 +138,7 @@ class DiscordRichPresence(
 
                 val track = state.track
                 if (track == null || !track.isPlaying) {
+                    if (!gateway.isConnected) DiscordStatus.set("Waiting for a song to play")
                     gateway.setActivity(null)
                     // Keep the session around for a bit in case playback resumes
                     delay(IDLE_DISCONNECT_DELAY_MS)

@@ -39,6 +39,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import com.dn0ne.player.R
+import com.dn0ne.player.app.data.discord.DiscordStatus
 import com.dn0ne.player.app.presentation.components.NoteCard
 import com.dn0ne.player.app.presentation.components.snackbar.SnackbarController
 import com.dn0ne.player.app.presentation.components.snackbar.SnackbarEvent
@@ -185,6 +186,14 @@ fun DiscordSettings(
                 )
             }
         }
+
+        val status by DiscordStatus.text.collectAsState()
+        Text(
+            text = "Status: $status",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.fillMaxWidth()
+        )
 
         val applicationId by settings.discordApplicationId.collectAsState()
         OutlinedTextField(
