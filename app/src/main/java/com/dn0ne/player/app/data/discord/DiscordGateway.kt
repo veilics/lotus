@@ -137,6 +137,7 @@ class DiscordGateway(
         DiscordStatus.set("Connecting to Discord…")
         client.webSocket(url) {
             val heartbeatAcked = AtomicBoolean(true)
+            var established = false
             var heartbeatJob: Job? = null
             var presenceJob: Job? = null
             val sendMutex = Mutex()
@@ -201,6 +202,7 @@ class DiscordGateway(
                             when (message["t"]?.jsonPrimitive?.contentOrNull) {
                                 "READY" -> {
                                     val data = message["d"]?.jsonObject
+                                    established = true
                                     DiscordStatus.set("Connected, waiting for track")
                                     sessionId = data?.get("session_id")
                                         ?.jsonPrimitive?.contentOrNull
@@ -209,7 +211,11 @@ class DiscordGateway(
                                     startPresence()
                                 }
 
-                                "RESUMED" -> startPresence()
+                                "RESUMED" -> {
+                                    established = true
+                                    DiscordStatus.set("Connected (resumed)")
+                                    startPresence()
+                                }
                             }
                         }
 
@@ -223,15 +229,13 @@ class DiscordGateway(
                         }
 
                         OP_INVALID_SESSION -> {
+                            // Reconnect on a fresh socket; identify again unless
+                            // Discord says the session is still resumable
                             val resumable = message["d"]?.jsonPrimitive?.booleanOrNull == true
                             if (!resumable) clearSession()
                             delay(Random.nextLong(1_000, 5_000))
-                            if (resumable) {
-                                close(CloseReason(4000, "Resuming session"))
-                            } else {
-                                // Start a fresh session on the same connection
-                                sendJson(identify(token))
-                            }
+                            established = resumable
+                            close(CloseReason(4000, "Invalid session"))
                         }
                     }
                 }
@@ -240,11 +244,11 @@ class DiscordGateway(
                 val code = reason?.code?.toInt()
                 Log.d(TAG, "Gateway closed: $reason")
                 DiscordStatus.set("Discord closed the connection: ${reason?.code} ${reason?.message ?: ""}")
-                when (code) {
-                    CLOSE_AUTHENTICATION_FAILED -> throw AuthFailedException()
-                    // These codes mean the session can't be resumed
-                    in NON_RESUMABLE_CLOSE_CODES -> clearSession()
-                }
+                if (code == CLOSE_AUTHENTICATION_FAILED) throw AuthFailedException()
+                // Only resume after a dropped connection or a reconnect request,
+                // and only if this socket actually had a working session.
+                // Anything else (e.g. 4003 after a failed resume) starts fresh.
+                if (!established || code !in RESUMABLE_CLOSE_CODES) clearSession()
             } finally {
                 heartbeatJob?.cancel()
                 presenceJob?.cancel()
@@ -257,18 +261,15 @@ class DiscordGateway(
         put("d", sequence)
     }
 
-    // Same identify payload as Kizzy, a widely used Android rich presence app
     private fun identify(token: String) = buildJsonObject {
         put("op", OP_IDENTIFY)
         put("d", buildJsonObject {
             put("token", token)
-            put("capabilities", 65)
             put("compress", false)
-            put("large_threshold", 100)
             put("properties", buildJsonObject {
-                put("os", "Windows")
-                put("browser", "Discord Client")
-                put("device", "ktor")
+                put("os", "Android")
+                put("browser", "Discord Android")
+                put("device", "Lotus")
             })
         })
     }
@@ -310,7 +311,8 @@ class DiscordGateway(
         const val OP_HEARTBEAT_ACK = 11
 
         const val CLOSE_AUTHENTICATION_FAILED = 4004
-        val NON_RESUMABLE_CLOSE_CODES = setOf(4007, 4009, 4010, 4011, 4012, 4013, 4014)
+        // null/1006: connection dropped; 1001: server going away; 4000: reconnect
+        val RESUMABLE_CLOSE_CODES = setOf<Int?>(null, 1001, 1006, 4000)
 
         const val MIN_BACKOFF_MS = 5_000L
         const val MAX_BACKOFF_MS = 10 * 60_000L
