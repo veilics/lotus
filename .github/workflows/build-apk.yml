@@ -1,0 +1,41 @@
+name: Build APK
+on:
+  push:
+    branches: [build-apk]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build release APK
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease -PnoSplits --stacktrace
+      - name: Collect APK
+        run: |
+          mkdir out
+          find app/build/outputs/apk -name '*.apk' -exec cp {} out/lotus-discord-rpc.apk \;
+          ls -la out
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="discord-rpc-build-${{ github.run_number }}"
+          gh release create "$TAG" out/lotus-discord-rpc.apk \
+            --repo "${{ github.repository }}" --target "${{ github.sha }}" \
+            --prerelease --title "Discord RPC test build ${{ github.run_number }}" \
+            --notes "Test build of the discord-rich-presence branch."
+      - name: Upload build log on failure
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "build failed" > failure.txt
