@@ -261,16 +261,20 @@ class DiscordGateway(
         put("d", sequence)
     }
 
+    // Byte-for-byte the identify payload Kizzy sends (a widely used Android
+    // rich presence app), including its "largeThreshold" key
     private fun identify(token: String) = buildJsonObject {
         put("op", OP_IDENTIFY)
         put("d", buildJsonObject {
-            put("token", token)
+            put("capabilities", 65)
             put("compress", false)
+            put("largeThreshold", 100)
             put("properties", buildJsonObject {
-                put("os", "Android")
-                put("browser", "Discord Android")
-                put("device", "Lotus")
+                put("browser", "Discord Client")
+                put("device", "ktor")
+                put("os", "Windows")
             })
+            put("token", token)
         })
     }
 
@@ -286,13 +290,14 @@ class DiscordGateway(
     private fun presenceUpdate(activity: JsonElement) = buildJsonObject {
         put("op", OP_PRESENCE_UPDATE)
         put("d", buildJsonObject {
-            put("since", 0)
+            // Same field order and defaults as Kizzy
             put(
                 "activities",
                 if (activity is JsonObject) JsonArray(listOf(activity)) else JsonArray(emptyList())
             )
+            put("afk", true)
+            put("since", 0)
             put("status", "online")
-            put("afk", false)
         })
     }
 

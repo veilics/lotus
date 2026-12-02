@@ -188,9 +188,8 @@ class DiscordRichPresence(
         return buildJsonObject {
             put("name", APP_NAME)
             put("type", ACTIVITY_TYPE_LISTENING)
-            // Show "Listening to <artist>" in the member list
-            put("status_display_type", if (track.artist != null) 1 else 0)
-            if (applicationId.isNotBlank()) {
+            // Only reference the application when its images actually worked
+            if (applicationId.isNotBlank() && (largeImage != null || smallImage != null)) {
                 put("application_id", applicationId)
             }
 
