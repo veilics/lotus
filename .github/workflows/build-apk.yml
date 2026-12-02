@@ -18,7 +18,8 @@ jobs:
       - name: Build release APK
         run: |
           chmod +x gradlew
-          ./gradlew assembleRelease -PnoSplits --stacktrace
+          set -o pipefail
+          ./gradlew assembleRelease -PnoSplits --stacktrace 2>&1 | tee build.log
       - name: Collect APK
         run: |
           mkdir out
@@ -38,4 +39,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          echo "build failed" > failure.txt
+          grep -nE "^e: |error:|FAILURE|What went wrong" -A3 build.log | head -200 > errors.txt || true
+          gh release create "build-log-${{ github.run_number }}" build.log errors.txt \
+            --repo "${{ github.repository }}" --target "${{ github.sha }}" \
+            --prerelease --title "Build log ${{ github.run_number }}" --notes "Failed build log"
