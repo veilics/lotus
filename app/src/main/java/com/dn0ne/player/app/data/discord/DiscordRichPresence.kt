@@ -54,8 +54,9 @@ class DiscordRichPresence(
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val assets = DiscordAssetResolver(httpClient)
-    private val gateway = DiscordGateway(
+    private val gateway = DiscordHeadlessSession(
         scope = scope,
+        client = httpClient,
         onAuthFailed = { scope.launch { handleRejectedToken() } }
     )
 
@@ -143,10 +144,8 @@ class DiscordRichPresence(
                 val track = state.track
                 if (track == null || !track.isPlaying) {
                     if (!gateway.isConnected) DiscordStatus.set("Waiting for a song to play")
+                    gateway.connect(credentials.accessToken, credentials.applicationId)
                     gateway.setActivity(null)
-                    // Keep the session around for a bit in case playback resumes
-                    delay(IDLE_DISCONNECT_DELAY_MS)
-                    gateway.disconnect()
                     return@collectLatest
                 }
 
@@ -208,13 +207,10 @@ class DiscordRichPresence(
             ?: if (settings.discordUploadArtwork.value) {
                 loadArtworkJpeg(track)?.let { assets.uploadArtwork(it) }
             } else null
-        val converted = assets.toDiscordAssets(
-            applicationId = applicationId,
-            token = credentials.accessToken,
-            urls = listOfNotNull(cover, APP_ICON_URL)
-        )
-        val largeImage = cover?.let { converted[it] }
-        val smallImage = converted[APP_ICON_URL]
+        // Headless sessions proxy image URLs themselves, so no extra
+        // external-assets request is needed
+        val largeImage = cover
+        val smallImage = APP_ICON_URL
 
         return buildJsonObject {
             put("name", APP_NAME)
@@ -299,7 +295,6 @@ class DiscordRichPresence(
         const val STATUS_DISPLAY_NAME = 0
         const val STATUS_DISPLAY_STATE = 1
         const val REFRESH_AHEAD_MS = 24 * 60 * 60_000L
-        const val IDLE_DISCONNECT_DELAY_MS = 10 * 60_000L
         const val APP_ICON_URL =
             "https://raw.githubusercontent.com/dn0ne/lotus/master/fastlane/metadata/android/en-US/images/icon.png"
     }
