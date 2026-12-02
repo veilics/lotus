@@ -341,12 +341,8 @@
     <string name="discord_log_out">Выйти</string>
     <string name="discord_login_title">Вход в Discord</string>
     <string name="discord_login_success">Вход в Discord выполнен</string>
-    <string name="discord_application_id">ID приложения</string>
-    <string name="discord_application_id_explain">ID вашего приложения Discord. См. шаги настройки ниже</string>
-    <string name="discord_note">Перед включением</string>
+    <string name="discord_note">О функции</string>
     <string name="discord_note_text">Используется официальный вход Discord для приложений, поэтому Lotus не видит ваш пароль или токен аккаунта. Вход хранится в зашифрованном виде только на этом устройстве и обновляется автоматически, пока вы не выйдете. Для поиска обложки имена исполнителя и альбома отправляются в Deezer.</string>
     <string name="discord_login_rejected">Discord не принял вход. Выйдите и войдите снова</string>
     <string name="discord_logged_in_as">Вход выполнен: %1$s</string>
-    <string name="discord_setup_title">Разовая настройка</string>
-    <string name="discord_setup_steps">1. Откройте discord.com/developers/applications, выберите своё приложение (или создайте новое с именем Lotus) и скопируйте его Application ID в поле выше.\n2. В разделе Social SDK → Getting Started заполните и отправьте форму, чтобы включить Social SDK.\n3. В разделе OAuth2 включите Public Client.\n4. В разделе OAuth2 → Redirects добавьте этот адрес и сохраните:</string>
 </resources>

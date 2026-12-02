@@ -353,12 +353,8 @@
     <string name="discord_log_out">Log out</string>
     <string name="discord_login_title">Log in to Discord</string>
     <string name="discord_login_success">Logged in to Discord</string>
-    <string name="discord_application_id">Application ID</string>
-    <string name="discord_application_id_explain">Your Discord application\'s ID. See the setup steps below</string>
-    <string name="discord_note">Before you enable it</string>
+    <string name="discord_note">About</string>
     <string name="discord_note_text">This uses Discord\'s official sign-in for apps, so Lotus never sees your password or account token. The sign-in is stored encrypted on this device and renewed automatically until you log out. To find cover art, the artist and album names are sent to Deezer.</string>
     <string name="discord_login_rejected">Discord didn\'t accept the sign-in. Log out and log in again</string>
     <string name="discord_logged_in_as">Logged in as %1$s</string>
-    <string name="discord_setup_title">One-time setup</string>
-    <string name="discord_setup_steps">1. Open discord.com/developers/applications and pick your application (or create one named Lotus) and copy its Application ID into the field above.\n2. Under Social SDK → Getting Started, fill in and submit the form to enable Social SDK.\n3. Under OAuth2, turn on Public Client.\n4. Under OAuth2 → Redirects, add this address and save:</string>
 </resources>

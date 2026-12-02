@@ -207,6 +207,8 @@ class DiscordRichPresence(
             put("name", APP_NAME)
             put("type", ACTIVITY_TYPE_LISTENING)
             put("application_id", applicationId)
+            // Show "Listening to <artist>" instead of the app name
+            put("status_display_type", if (track.artist != null) STATUS_DISPLAY_STATE else STATUS_DISPLAY_NAME)
 
             put("details", fit(track.title))
             track.artist?.let { put("state", fit(it)) }
@@ -246,6 +248,8 @@ class DiscordRichPresence(
     private companion object {
         const val APP_NAME = "Lotus"
         const val ACTIVITY_TYPE_LISTENING = 2
+        const val STATUS_DISPLAY_NAME = 0
+        const val STATUS_DISPLAY_STATE = 1
         const val REFRESH_AHEAD_MS = 24 * 60 * 60_000L
         const val IDLE_DISCONNECT_DELAY_MS = 10 * 60_000L
         const val APP_ICON_URL =

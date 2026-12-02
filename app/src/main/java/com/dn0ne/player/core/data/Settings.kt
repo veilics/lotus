@@ -64,7 +64,6 @@ class Settings(context: Context) {
     private val gridPlaylistsKey = "grid-playlists"
 
     private val discordRpcEnabledKey = "discord-rpc-enabled"
-    private val discordApplicationIdKey = "discord-application-id"
     private val discordUsernameKey = "discord-username"
 
     var handleAudioFocus: Boolean
@@ -452,26 +451,11 @@ class Settings(context: Context) {
         _discordLoginRejected.update { value }
     }
 
-    private val _discordApplicationId = MutableStateFlow(
-        sharedPreferences.getString(discordApplicationIdKey, null)
-            ?: DEFAULT_DISCORD_APPLICATION_ID
-    )
-    val discordApplicationId = _discordApplicationId.asStateFlow()
-    fun updateDiscordApplicationId(value: String) {
-        val trimmed = value.trim()
-        _discordApplicationId.update { trimmed }
-        with(sharedPreferences.edit()) {
-            putString(discordApplicationIdKey, trimmed)
-            apply()
-        }
-    }
-
     companion object {
         /**
-         * Application ID of a Discord app (https://discord.com/developers/applications)
-         * used to proxy cover art images. Can be overridden in settings.
-         * Leave empty to show presence without images unless the user sets one.
+         * Lotus' Discord application (Social SDK enabled, Public Client,
+         * redirect lotus-auth://discord/callback).
          */
-        const val DEFAULT_DISCORD_APPLICATION_ID = ""
+        const val DISCORD_APPLICATION_ID = "1547988142965915658"
     }
 }

@@ -10,8 +10,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.ArrowBackIosNew
@@ -21,7 +19,6 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -33,8 +30,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
@@ -49,8 +44,6 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.koin.compose.koinInject
-
-private val SNOWFLAKE = Regex("\\d{17,20}")
 
 @Composable
 fun DiscordSettings(
@@ -107,24 +100,17 @@ fun DiscordSettings(
         val isLoggedIn = credentials != null
         val loginRejected by settings.discordLoginRejected.collectAsState()
         val username by settings.discordUsername.collectAsState()
-        val applicationId by settings.discordApplicationId.collectAsState()
-        val hasValidApplicationId = applicationId.matches(SNOWFLAKE)
-
         val openLogin: () -> Unit = {
-            if (!hasValidApplicationId) {
-                DiscordStatus.set("Enter your Discord application ID first")
-            } else {
-                val pending = DiscordOAuth.newPendingLogin(applicationId)
-                settings.discordPendingLogin = Json.encodeToString(pending)
-                try {
-                    context.startActivity(
-                        Intent(Intent.ACTION_VIEW, DiscordOAuth.authorizeUri(pending))
-                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    )
-                    DiscordStatus.set("Opened Discord sign-in")
-                } catch (e: ActivityNotFoundException) {
-                    DiscordStatus.set("No browser found to open Discord sign-in")
-                }
+            val pending = DiscordOAuth.newPendingLogin(Settings.DISCORD_APPLICATION_ID)
+            settings.discordPendingLogin = Json.encodeToString(pending)
+            try {
+                context.startActivity(
+                    Intent(Intent.ACTION_VIEW, DiscordOAuth.authorizeUri(pending))
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+                DiscordStatus.set("Opened Discord sign-in")
+            } catch (e: ActivityNotFoundException) {
+                DiscordStatus.set("No browser found to open Discord sign-in")
             }
         }
 
@@ -140,23 +126,6 @@ fun DiscordSettings(
                     settings.updateDiscordRpcEnabled(it)
                 }
             },
-            modifier = Modifier.fillMaxWidth()
-        )
-
-        OutlinedTextField(
-            value = applicationId,
-            onValueChange = { value ->
-                settings.updateDiscordApplicationId(value.filter { it.isDigit() })
-            },
-            label = {
-                Text(text = context.resources.getString(R.string.discord_application_id))
-            },
-            supportingText = {
-                Text(text = context.resources.getString(R.string.discord_application_id_explain))
-            },
-            singleLine = true,
-            enabled = !isLoggedIn,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             modifier = Modifier.fillMaxWidth()
         )
 
@@ -195,7 +164,6 @@ fun DiscordSettings(
             }
 
             FilledTonalButton(
-                enabled = isLoggedIn || hasValidApplicationId,
                 onClick = {
                     val current = credentials
                     if (current != null) {
@@ -228,22 +196,10 @@ fun DiscordSettings(
         )
 
         NoteCard(
-            label = context.resources.getString(R.string.discord_setup_title),
+            label = context.resources.getString(R.string.discord_note),
             leadingIcon = Icons.Rounded.Info,
             modifier = Modifier.fillMaxWidth()
         ) {
-            Text(
-                text = context.resources.getString(R.string.discord_setup_steps),
-                style = MaterialTheme.typography.bodyMedium
-            )
-            SelectionContainer {
-                Text(
-                    text = DiscordOAuth.REDIRECT_URI,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontFamily = FontFamily.Monospace,
-                    modifier = Modifier.padding(vertical = 8.dp)
-                )
-            }
             Text(
                 text = context.resources.getString(R.string.discord_note_text),
                 style = MaterialTheme.typography.bodyMedium
