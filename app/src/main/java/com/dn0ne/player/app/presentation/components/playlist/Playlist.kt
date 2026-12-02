@@ -72,7 +72,8 @@ fun Playlist(
     trackSortOrder: SortOrder,
     onTrackSortChange: (TrackSort?, SortOrder?) -> Unit,
     onBackClick: () -> Unit,
-    replaceSearchWithFilter: Boolean
+    replaceSearchWithFilter: Boolean,
+    onSaveAsPlaylistClick: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
 
@@ -167,6 +168,17 @@ fun Playlist(
                                         onTrackSortChange(null, it)
                                     }
                                 )
+
+                                onSaveAsPlaylistClick?.let { onSave ->
+                                    IconButton(onClick = onSave) {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Rounded.PlaylistAdd,
+                                            contentDescription = context.resources.getString(
+                                                R.string.save_as_playlist
+                                            )
+                                        )
+                                    }
+                                }
                             }
 
                             IconButton(

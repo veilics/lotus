@@ -1,6 +1,7 @@
 package com.dn0ne.player.app.di
 
 import com.dn0ne.player.EqualizerController
+import com.dn0ne.player.R
 import com.dn0ne.player.app.data.LyricsReader
 import com.dn0ne.player.app.data.LyricsReaderImpl
 import com.dn0ne.player.app.data.MetadataWriter
@@ -18,6 +19,7 @@ import com.dn0ne.player.app.data.repository.RealmLyricsRepository
 import com.dn0ne.player.app.data.repository.RealmPlaylistRepository
 import com.dn0ne.player.app.data.repository.TrackRepository
 import com.dn0ne.player.app.data.repository.TrackRepositoryImpl
+import com.dn0ne.player.app.data.stats.StatsRepository
 import com.dn0ne.player.app.presentation.PlayerViewModel
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.cio.CIO
@@ -99,6 +101,10 @@ val playerModule = module {
         )
     }
 
+    single<StatsRepository> {
+        StatsRepository()
+    }
+
     single<EqualizerController> {
         EqualizerController(
             context = androidContext()
@@ -123,7 +129,9 @@ val playerModule = module {
             unsupportedArtworkEditFormats = get<MetadataWriter>().unsupportedArtworkEditFormats,
             settings = get(),
             musicScanner = get(),
-            equalizerController = get()
+            equalizerController = get(),
+            statsRepository = get(),
+            mostPlayedPlaylistName = androidContext().getString(R.string.most_played)
         )
     }
 }

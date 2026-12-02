@@ -9,6 +9,11 @@ import android.util.Size
 import androidx.media3.common.C
 import androidx.media3.common.Player
 import com.dn0ne.player.R
+import androidx.media3.common.MediaItem
+import com.dn0ne.player.app.data.remote.lyrics.LyricsProvider
+import com.dn0ne.player.app.data.repository.LyricsRepository
+import com.dn0ne.player.app.domain.result.Result
+import com.dn0ne.player.app.domain.track.Track
 import com.dn0ne.player.core.data.DiscordCredentials
 import com.dn0ne.player.core.data.Settings
 import io.ktor.client.HttpClient
@@ -25,6 +30,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.io.ByteArrayOutputStream
@@ -39,6 +45,8 @@ class DiscordRichPresence(
     private val context: Context,
     private val settings: Settings,
     private val httpClient: HttpClient,
+    private val lyricsRepository: LyricsRepository,
+    private val lyricsProvider: LyricsProvider,
 ) {
     private data class NowPlaying(
         val title: String,
@@ -128,9 +136,10 @@ class DiscordRichPresence(
                 settings.discordRpcEnabled,
                 settings.discordCredentials,
                 settings.discordLoginRejected,
+                settings.discordShowLyrics,
                 nowPlaying.debounce(1_000)
-            ) { enabled, credentials, loginRejected, track ->
-                State(enabled && !loginRejected, credentials, track)
+            ) { enabled, credentials, loginRejected, showLyrics, track ->
+                State(enabled && !loginRejected, credentials, track, showLyrics)
             }.collectLatest { state ->
                 val credentials = state.credentials
                 if (!state.enabled || credentials == null) {
@@ -156,7 +165,28 @@ class DiscordRichPresence(
                 }
 
                 gateway.connect(credentials.accessToken, credentials.applicationId)
-                gateway.setActivity(buildActivity(track, credentials))
+                val activity = buildActivity(track, credentials)
+                gateway.setActivity(activity)
+
+                val lines = if (state.showLyrics) syncedLyricsFor(track) else null
+                if (!lines.isNullOrEmpty()) {
+                    // Follow the song and swap in the current line; the gateway
+                    // sends at most one update every few seconds
+                    var lastIndex = -2
+                    while (true) {
+                        val elapsed = (System.currentTimeMillis() - track.capturedAt) *
+                                settings.playbackSpeed.value
+                        val position = track.positionMs + elapsed.toLong()
+                        val index = lines.indexOfLast { it.first <= position }
+                        if (index != lastIndex) {
+                            lastIndex = index
+                            val line = lines.getOrNull(index)?.second
+                                ?.takeIf { it.isNotBlank() } ?: "♪"
+                            gateway.setActivity(withLyricLine(activity, track, line))
+                        }
+                        delay(250)
+                    }
+                }
             }
         }
     }
@@ -164,8 +194,55 @@ class DiscordRichPresence(
     private data class State(
         val enabled: Boolean,
         val credentials: DiscordCredentials?,
-        val track: NowPlaying?
+        val track: NowPlaying?,
+        val showLyrics: Boolean,
     )
+
+    // track uri -> synced lines (empty list = none found)
+    private val lyricsCache = android.util.LruCache<String, List<Pair<Int, String>>>(50)
+
+    private suspend fun syncedLyricsFor(track: NowPlaying): List<Pair<Int, String>>? {
+        val uri = track.mediaUri ?: return null
+        val key = uri.toString()
+        lyricsCache.get(key)?.let { return it }
+
+        val cached = runCatching { lyricsRepository.getLyricsByUri(key) }.getOrNull()
+        val lyrics = cached ?: run {
+            if (track.artist == null || track.durationMs == null) return@run null
+            val result = lyricsProvider.getLyrics(
+                Track(
+                    uri = uri,
+                    mediaItem = MediaItem.fromUri(uri),
+                    coverArtUri = Uri.EMPTY,
+                    duration = track.durationMs.toInt(),
+                    size = 0,
+                    dateModified = 0,
+                    data = "",
+                    title = track.title,
+                    artist = track.artist,
+                    album = track.album,
+                )
+            )
+            when (result) {
+                is Result.Success -> result.data.also {
+                    runCatching { lyricsRepository.insertLyrics(it) }
+                }
+                is Result.Error -> null
+            }
+        }
+
+        val lines = lyrics?.synced.orEmpty()
+        lyricsCache.put(key, lines)
+        return lines
+    }
+
+    /** Title and artist on the first line, the current lyric on the second. */
+    private fun withLyricLine(base: JsonObject, track: NowPlaying, line: String): JsonObject =
+        JsonObject(base.toMutableMap().apply {
+            put("details", JsonPrimitive(fit(listOfNotNull(track.title, track.artist).joinToString(" · "))))
+            put("state", JsonPrimitive(fit(line)))
+            put("status_display_type", JsonPrimitive(STATUS_DISPLAY_DETAILS))
+        })
 
     /** Returns true if new credentials were saved. */
     private suspend fun refreshCredentials(credentials: DiscordCredentials): Boolean {
@@ -298,6 +375,7 @@ class DiscordRichPresence(
         const val ARTWORK_SIZE = 512
         const val STATUS_DISPLAY_NAME = 0
         const val STATUS_DISPLAY_STATE = 1
+        const val STATUS_DISPLAY_DETAILS = 2
         const val REFRESH_AHEAD_MS = 24 * 60 * 60_000L
         const val IDLE_DISCONNECT_DELAY_MS = 10 * 60_000L
         const val APP_ICON_URL =

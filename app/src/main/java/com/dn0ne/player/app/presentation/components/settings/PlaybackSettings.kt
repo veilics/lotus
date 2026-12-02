@@ -126,6 +126,10 @@ fun PlaybackSettings(
             }
         )
 
+        SoundEffectsSettings(settings = settings)
+
+        CrossfadeSetting(settings = settings)
+
         val isEqEnabled by equalizerController.isEqEnabled.collectAsState()
         SettingSwitch(
             title = context.resources.getString(R.string.equalizer),

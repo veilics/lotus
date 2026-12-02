@@ -464,11 +464,83 @@ class Settings(context: Context) {
         _discordLoginRejected.update { value }
     }
 
+
+    // --- Player extras -------------------------------------------------------
+
+    private fun boolFlow(key: String, default: Boolean) =
+        MutableStateFlow(sharedPreferences.getBoolean(key, default))
+
+    private fun putBool(key: String, value: Boolean) =
+        sharedPreferences.edit().putBoolean(key, value).apply()
+
+    private fun putFloat(key: String, value: Float) =
+        sharedPreferences.edit().putFloat(key, value).apply()
+
+    private fun putInt(key: String, value: Int) =
+        sharedPreferences.edit().putInt(key, value).apply()
+
+    /** 0 = default, 1 = breathing, 2 = vinyl */
+    private val _coverStyle = MutableStateFlow(sharedPreferences.getInt("cover-style", COVER_STYLE_DEFAULT))
+    val coverStyle = _coverStyle.asStateFlow()
+    fun updateCoverStyle(value: Int) {
+        _coverStyle.update { value }
+        putInt("cover-style", value)
+    }
+
+    /** Playback speed; pitch follows speed like a record (slowed / nightcore). */
+    private val _playbackSpeed = MutableStateFlow(sharedPreferences.getFloat("playback-speed", 1f))
+    val playbackSpeed = _playbackSpeed.asStateFlow()
+    fun updatePlaybackSpeed(value: Float) {
+        _playbackSpeed.update { value }
+        putFloat("playback-speed", value)
+    }
+
+    /** Reverb send level, 0..1. */
+    private val _reverbLevel = MutableStateFlow(sharedPreferences.getFloat("reverb-level", 0f))
+    val reverbLevel = _reverbLevel.asStateFlow()
+    fun updateReverbLevel(value: Float) {
+        _reverbLevel.update { value }
+        putFloat("reverb-level", value)
+    }
+
+    /** Crossfade length in seconds, 0 = off (gapless). */
+    private val _crossfadeSeconds = MutableStateFlow(sharedPreferences.getInt("crossfade-seconds", 0))
+    val crossfadeSeconds = _crossfadeSeconds.asStateFlow()
+    fun updateCrossfadeSeconds(value: Int) {
+        _crossfadeSeconds.update { value }
+        putInt("crossfade-seconds", value)
+    }
+
+    private val _autoMostPlayedPlaylist = boolFlow("auto-most-played-playlist", false)
+    val autoMostPlayedPlaylist = _autoMostPlayedPlaylist.asStateFlow()
+    fun updateAutoMostPlayedPlaylist(value: Boolean) {
+        _autoMostPlayedPlaylist.update { value }
+        putBool("auto-most-played-playlist", value)
+    }
+
+    private val _discordShowLyrics = boolFlow("discord-show-lyrics", false)
+    val discordShowLyrics = _discordShowLyrics.asStateFlow()
+    fun updateDiscordShowLyrics(value: Boolean) {
+        _discordShowLyrics.update { value }
+        putBool("discord-show-lyrics", value)
+    }
+
+    private val _showUnlocks = boolFlow("show-unlocks", true)
+    val showUnlocks = _showUnlocks.asStateFlow()
+    fun updateShowUnlocks(value: Boolean) {
+        _showUnlocks.update { value }
+        putBool("show-unlocks", value)
+    }
+
     companion object {
         /**
          * Lotus' Discord application (Social SDK enabled, Public Client,
          * redirect lotus-auth://discord/callback).
          */
         const val DISCORD_APPLICATION_ID = "1547988142965915658"
+
+        const val COVER_STYLE_DEFAULT = 0
+        const val COVER_STYLE_BREATHING = 1
+        const val COVER_STYLE_VINYL = 2
     }
 }

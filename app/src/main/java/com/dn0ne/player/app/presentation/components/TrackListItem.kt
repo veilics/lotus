@@ -1,5 +1,14 @@
 package com.dn0ne.player.app.presentation.components
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.scaleIn
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material3.Icon
+import com.dn0ne.player.app.presentation.components.stats.LocalUnlockedTracks
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
@@ -74,12 +83,31 @@ fun TrackListItem(
             Spacer(modifier = Modifier.width(16.dp))
 
             Column {
-                Text(
-                    text = track.title ?: context.resources.getString(R.string.unknown_title),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.basicMarquee()
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = track.title ?: context.resources.getString(R.string.unknown_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        modifier = Modifier
+                            .weight(1f, fill = false)
+                            .basicMarquee()
+                    )
+                    val isUnlocked = track.uri.toString() in LocalUnlockedTracks.current
+                    AnimatedVisibility(
+                        visible = isUnlocked,
+                        enter = scaleIn(spring(dampingRatio = Spring.DampingRatioMediumBouncy)) + fadeIn()
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.AutoAwesome,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier
+                                .padding(start = 6.dp)
+                                .size(14.dp)
+                        )
+                    }
+                }
                 Text(
                     text = track.artist ?: context.resources.getString(R.string.unknown_artist),
                     style = MaterialTheme.typography.bodyMedium,

@@ -251,7 +251,9 @@ fun PlayerSheet(
                     Theme.Appearance.Dark -> true
                 }
 
+                val coverStyle by settings.coverStyle.collectAsState()
                 ExpandedPlayer(
+                    coverStyle = coverStyle,
                     playbackStateFlow = playbackStateFlow,
                     onSeekTo = onSeekTo,
                     onPauseClick = onPauseClick,
@@ -493,6 +495,7 @@ fun ExpandedPlayer(
     onRemoveFromQueueClick: (Int) -> Unit,
     onReorderingQueue: (Int, Int) -> Unit,
     onTrackClick: (Track, Playlist) -> Unit,
+    coverStyle: Int = Settings.COVER_STYLE_DEFAULT,
     modifier: Modifier = Modifier
 ) {
     BackHandler {
@@ -635,12 +638,15 @@ fun ExpandedPlayer(
                         targetState = currentTrack,
                         label = "cover-art-animation"
                     ) { track ->
-                        CoverArt(
-                            uri = track.coverArtUri,
+                        PlayerCoverArt(
+                            track = track,
+                            style = coverStyle,
+                            isPlaying = playbackState.isPlaying,
+                            position = playbackState.position,
+                            onSeekTo = onSeekTo,
                             onCoverArtLoaded = onCoverArtLoaded,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(ShapeDefaults.Large)
+                            shape = ShapeDefaults.Large,
+                            modifier = Modifier.fillMaxWidth()
                         )
                     }
 
@@ -709,14 +715,18 @@ fun ExpandedPlayer(
                         targetState = currentTrack,
                         label = "cover-art-animation"
                     ) { track ->
-                        CoverArt(
-                            uri = track.coverArtUri,
+                        PlayerCoverArt(
+                            track = track,
+                            style = coverStyle,
+                            isPlaying = playbackState.isPlaying,
+                            position = playbackState.position,
+                            onSeekTo = onSeekTo,
                             onCoverArtLoaded = onCoverArtLoaded,
+                            shape = ShapeDefaults.ExtraLarge,
                             modifier = Modifier
                                 .weight(1f)
                                 .padding(start = 28.dp)
                                 .padding(vertical = 28.dp)
-                                .clip(ShapeDefaults.ExtraLarge)
                         )
                     }
 

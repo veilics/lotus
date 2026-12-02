@@ -394,6 +394,16 @@ fun ThemeSettings(
                 .fillMaxWidth()
                 .padding(top = 8.dp)
         )
+
+        CoverStyleSetting(
+            settings = settings,
+            modifier = Modifier.padding(top = 8.dp)
+        )
+
+        UnlocksSetting(
+            settings = settings,
+            modifier = Modifier.padding(top = 8.dp)
+        )
     }
 }
 

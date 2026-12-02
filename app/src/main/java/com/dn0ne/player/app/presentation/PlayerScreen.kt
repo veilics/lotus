@@ -80,6 +80,12 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.dn0ne.player.R
+import com.dn0ne.player.app.domain.stats.StatsCalculator
+import com.dn0ne.player.app.presentation.components.stats.CelebrationHost
+import com.dn0ne.player.app.presentation.components.stats.LocalUnlockedTracks
+import com.dn0ne.player.app.presentation.components.stats.StatsScreen
+import com.dn0ne.player.app.presentation.components.stats.StreakButton
+import com.dn0ne.player.app.presentation.components.stats.WrappedDialog
 import com.dn0ne.player.app.domain.sort.PlaylistSort
 import com.dn0ne.player.app.domain.sort.SortOrder
 import com.dn0ne.player.app.domain.sort.TrackSort
@@ -194,10 +200,16 @@ fun PlayerScreen(
         val rippleConfiguration = remember(rippleColor) {
             RippleConfiguration(color = rippleColor)
         }
+        val listeningStats by viewModel.listeningStats.collectAsState()
+        val showUnlocks by viewModel.settings.showUnlocks.collectAsState()
+        val unlockedUris = remember(listeningStats.unlocks, showUnlocks) {
+            if (showUnlocks) listeningStats.unlocks.keys else emptySet()
+        }
         CompositionLocalProvider(
             LocalIndication provides ripple,
             LocalRippleConfiguration provides rippleConfiguration,
-            LocalContentColor provides MaterialTheme.colorScheme.onSurface
+            LocalContentColor provides MaterialTheme.colorScheme.onSurface,
+            LocalUnlockedTracks provides unlockedUris
         ) {
 
             Box(
@@ -235,6 +247,9 @@ fun PlayerScreen(
                 }
                 var tracksToAddToPlaylist by remember {
                     mutableStateOf<List<Track>?>(null)
+                }
+                var showWrapped by rememberSaveable {
+                    mutableStateOf(false)
                 }
 
                 val navController = rememberNavController()
@@ -443,6 +458,11 @@ fun PlayerScreen(
                             onSettingsClick = {
                                 viewModel.onEvent(PlayerScreenEvent.OnSettingsClick)
                             },
+                            streakDays = listeningStats.streak.current,
+                            streakActive = listeningStats.streak.listenedToday,
+                            onStatsClick = {
+                                navController.navigate(PlayerRoutes.Stats)
+                            },
                             replaceSearchWithFilter = replaceSearchWithFilter,
                             gridPlaylists = gridPlaylists,
                             onGridPlaylistsClick = {
@@ -546,9 +566,46 @@ fun PlayerScreen(
                                 onBackClick = {
                                     navController.navigateUp()
                                 },
-                                replaceSearchWithFilter = replaceSearchWithFilter
+                                replaceSearchWithFilter = replaceSearchWithFilter,
+                                onSaveAsPlaylistClick = {
+                                    viewModel.onEvent(PlayerScreenEvent.OnSaveAsPlaylistClick(playlist))
+                                }
                             )
                         }
+                    }
+
+                    composable<PlayerRoutes.Stats> {
+                        val trackList by viewModel.trackList.collectAsState()
+                        val autoMostPlayed by viewModel.settings.autoMostPlayedPlaylist.collectAsState()
+                        StatsScreen(
+                            stats = listeningStats,
+                            libraryTracks = trackList,
+                            autoMostPlayed = autoMostPlayed,
+                            onAutoMostPlayedChange = viewModel.settings::updateAutoMostPlayedPlaylist,
+                            onPlayTracks = { tracks, start ->
+                                viewModel.onEvent(
+                                    PlayerScreenEvent.OnTrackClick(
+                                        track = start,
+                                        playlist = Playlist(
+                                            name = context.resources.getString(R.string.most_played),
+                                            trackList = tracks
+                                        )
+                                    )
+                                )
+                            },
+                            onSaveAsPlaylist = { tracks ->
+                                viewModel.onEvent(
+                                    PlayerScreenEvent.OnSaveAsPlaylistClick(
+                                        Playlist(
+                                            name = context.resources.getString(R.string.most_played),
+                                            trackList = tracks
+                                        )
+                                    )
+                                )
+                            },
+                            onWrappedClick = { showWrapped = true },
+                            onBackClick = { navController.navigateUp() }
+                        )
                     }
 
                     composable<PlayerRoutes.MutablePlaylist> {
@@ -922,6 +979,27 @@ fun PlayerScreen(
                     dominantColorState = dominantColorState,
                     modifier = Modifier.fillMaxSize()
                 )
+
+                if (showWrapped) {
+                    val trackList by viewModel.trackList.collectAsState()
+                    val year = remember { java.time.LocalDate.now().year }
+                    val wrapped = remember(listeningStats, year) {
+                        StatsCalculator.wrapped(listeningStats, year)
+                    }
+                    val tracksByUri = remember(trackList) {
+                        trackList.associateBy { it.uri.toString() }
+                    }
+                    WrappedDialog(
+                        data = wrapped,
+                        tracksByUri = tracksByUri,
+                        onDismissRequest = { showWrapped = false }
+                    )
+                }
+
+                CelebrationHost(
+                    celebrations = viewModel.celebrations,
+                    modifier = Modifier.align(Alignment.TopCenter)
+                )
             }
         }
     }
@@ -961,7 +1039,10 @@ fun MainPlayerScreen(
     replaceSearchWithFilter: Boolean,
     gridPlaylists: Boolean,
     onGridPlaylistsClick: () -> Unit,
-    onSettingsClick: () -> Unit
+    onSettingsClick: () -> Unit,
+    streakDays: Int = 0,
+    streakActive: Boolean = false,
+    onStatsClick: () -> Unit = {}
 ) {
     val context = LocalContext.current
 
@@ -1044,6 +1125,12 @@ fun MainPlayerScreen(
                                         )
                                     )
                                 }
+
+                                StreakButton(
+                                    days = streakDays,
+                                    active = streakActive,
+                                    onClick = onStatsClick
+                                )
 
                                 if (tab == Tab.Tracks) {
                                     TrackSortButton(
@@ -1743,4 +1830,7 @@ private sealed interface PlayerRoutes {
 
     @Serializable
     data object MutablePlaylist : PlayerRoutes
+
+    @Serializable
+    data object Stats : PlayerRoutes
 }

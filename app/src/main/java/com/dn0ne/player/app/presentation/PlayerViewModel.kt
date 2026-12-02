@@ -12,6 +12,9 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import com.dn0ne.player.EqualizerController
 import com.dn0ne.player.R
+import com.dn0ne.player.app.data.stats.StatsRepository
+import com.dn0ne.player.app.domain.stats.ListeningStats
+import com.dn0ne.player.app.domain.stats.StatsCalculator
 import com.dn0ne.player.app.data.LyricsReader
 import com.dn0ne.player.app.data.SavedPlayerState
 import com.dn0ne.player.app.data.remote.lyrics.LyricsProvider
@@ -49,6 +52,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
@@ -67,7 +73,9 @@ class PlayerViewModel(
     private val unsupportedArtworkEditFormats: List<String>,
     val settings: Settings,
     private val musicScanner: MusicScanner,
-    private val equalizerController: EqualizerController
+    private val equalizerController: EqualizerController,
+    private val statsRepository: StatsRepository,
+    private val mostPlayedPlaylistName: String,
 ) : ViewModel() {
     var player: Player? = null
 
@@ -174,6 +182,26 @@ class PlayerViewModel(
         initialValue = emptyList()
     )
 
+    // --- Listening stats -----------------------------------------------------
+
+    private val statsFlow = combine(
+        statsRepository.events(),
+        statsRepository.unlocks()
+    ) { events, unlocks ->
+        StatsCalculator.calculate(events, unlocks)
+    }
+        .flowOn(Dispatchers.Default)
+        .shareIn(viewModelScope, SharingStarted.Eagerly, replay = 1)
+
+    val listeningStats = statsFlow.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.Eagerly,
+        initialValue = ListeningStats()
+    )
+
+    private val _celebrations = Channel<Celebration>(Channel.BUFFERED)
+    val celebrations = _celebrations.receiveAsFlow()
+
     private val _selectedPlaylist = MutableStateFlow<Playlist?>(null)
     val selectedPlaylist = _selectedPlaylist.stateIn(
         scope = viewModelScope,
@@ -229,6 +257,65 @@ class PlayerViewModel(
     val pendingMetadata = _pendingMetadata.receiveAsFlow()
 
     private val _pendingTrackUris = Channel<Uri>()
+
+    init {
+        observeStats()
+    }
+
+    private fun observeStats() {
+        // Celebrate new unlocks and streak days as they happen
+        viewModelScope.launch {
+            var knownUnlocks: Set<String>? = null
+            var lastStreak: Int? = null
+            statsFlow.collect { stats ->
+                knownUnlocks?.let { known ->
+                    if (settings.showUnlocks.value) {
+                        stats.unlocks.values
+                            .filter { it.uri !in known }
+                            .forEach {
+                                _celebrations.send(Celebration.Unlocked(it.title, it.artist))
+                            }
+                    }
+                }
+                knownUnlocks = stats.unlocks.keys
+
+                val streak = stats.streak.current
+                val previous = lastStreak
+                if (previous != null && streak > previous && stats.streak.listenedToday && streak >= 2) {
+                    _celebrations.send(Celebration.StreakDay(streak))
+                }
+                lastStreak = streak
+            }
+        }
+
+        // Keep the "Most played" playlist up to date when enabled
+        viewModelScope.launch(Dispatchers.Default) {
+            combine(settings.autoMostPlayedPlaylist, statsFlow, _trackList) { enabled, stats, tracks ->
+                Triple(enabled, stats, tracks)
+            }.collectLatest { (enabled, stats, tracks) ->
+                if (!enabled || tracks.isEmpty()) return@collectLatest
+                delay(2_000)
+                val byUri = tracks.associateBy { it.uri.toString() }
+                val top = StatsCalculator.topTracks(stats, MOST_PLAYED_SIZE)
+                    .mapNotNull { byUri[it.first] }
+                if (top.isEmpty()) return@collectLatest
+
+                val existing = playlistRepository.getPlaylists().first()
+                    .firstOrNull { it.name == mostPlayedPlaylistName }
+                if (existing?.trackList?.map { it.uri } == top.map { it.uri }) return@collectLatest
+
+                playlistRepository.insertPlaylist(
+                    Playlist(name = mostPlayedPlaylistName, trackList = top)
+                )
+            }
+        }
+    }
+
+    /** Tracks for the given uris that are still in the library, in order. */
+    fun tracksFor(uris: List<String>): List<Track> {
+        val byUri = _trackList.value.associateBy { it.uri.toString() }
+        return uris.mapNotNull { byUri[it] }
+    }
 
     init {
         viewModelScope.launch(Dispatchers.IO) {
@@ -970,6 +1057,23 @@ class PlayerViewModel(
                 }
             }
 
+            is OnSaveAsPlaylistClick -> {
+                viewModelScope.launch {
+                    val names = playlistRepository.getPlaylists().first().mapNotNull { it.name }.toSet()
+                    val base = event.playlist.name?.takeIf { it.isNotBlank() } ?: mostPlayedPlaylistName
+                    var name = base
+                    var number = 2
+                    while (name in names) {
+                        name = "$base ($number)"
+                        number++
+                    }
+                    playlistRepository.insertPlaylist(
+                        Playlist(name = name, trackList = event.playlist.trackList)
+                    )
+                    SnackbarController.sendEvent(SnackbarEvent(message = R.string.saved_as_playlist))
+                }
+            }
+
             is OnCreatePlaylistClick -> {
                 viewModelScope.launch {
                     if (playlists.value.map { it.name }.contains(event.name)) return@launch
@@ -1538,4 +1642,13 @@ class PlayerViewModel(
     private fun <T> List<T>.nextAfterOrNull(index: Int): T? {
         return getOrNull((index + 1) % size)
     }
+
+    private companion object {
+        const val MOST_PLAYED_SIZE = 50
+    }
+}
+
+sealed interface Celebration {
+    data class Unlocked(val title: String?, val artist: String?) : Celebration
+    data class StreakDay(val days: Int) : Celebration
 }
