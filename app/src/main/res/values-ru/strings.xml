@@ -346,4 +346,5 @@
     <string name="discord_note">Перед включением</string>
     <string name="discord_note_text">Rich presence работает через вход в ваш аккаунт Discord внутри приложения. Discord официально не поддерживает это для сторонних приложений, поэтому используйте на свой риск. Вход хранится в зашифрованном виде только на этом устройстве, и вы остаётесь в системе, пока не выйдете. Для поиска обложки имена исполнителя и альбома отправляются в Deezer.</string>
     <string name="discord_login_rejected">Discord не принял сохранённый вход. Выйдите и войдите снова</string>
+    <string name="discord_logged_in_as">Вход выполнен: %1$s</string>
 </resources>

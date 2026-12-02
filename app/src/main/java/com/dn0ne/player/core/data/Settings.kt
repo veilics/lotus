@@ -62,6 +62,7 @@ class Settings(context: Context) {
 
     private val discordRpcEnabledKey = "discord-rpc-enabled"
     private val discordApplicationIdKey = "discord-application-id"
+    private val discordUsernameKey = "discord-username"
 
     var handleAudioFocus: Boolean
         get() = sharedPreferences.getBoolean(handleAudioFocusKey, true)
@@ -415,6 +416,18 @@ class Settings(context: Context) {
         _discordToken.update { value }
         discordTokenStore.write(value)
         _discordLoginRejected.update { false }
+    }
+
+    private val _discordUsername = MutableStateFlow(
+        sharedPreferences.getString(discordUsernameKey, null)
+    )
+    val discordUsername = _discordUsername.asStateFlow()
+    fun updateDiscordUsername(value: String?) {
+        _discordUsername.update { value }
+        with(sharedPreferences.edit()) {
+            if (value == null) remove(discordUsernameKey) else putString(discordUsernameKey, value)
+            apply()
+        }
     }
 
     /**

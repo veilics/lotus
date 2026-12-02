@@ -30,7 +30,7 @@ import kotlinx.serialization.json.put
 class DiscordRichPresence(
     private val context: Context,
     private val settings: Settings,
-    httpClient: HttpClient,
+    private val httpClient: HttpClient,
 ) {
     private data class NowPlaying(
         val title: String,
@@ -50,6 +50,12 @@ class DiscordRichPresence(
             // Keep the saved login (only the user logs out), but stop using it
             // until the app restarts so a bad token isn't retried over and over
             settings.updateDiscordLoginRejected(true)
+            settings.discordToken.value?.let { token ->
+                scope.launch {
+                    val result = DiscordAccount.check(httpClient, token)
+                    DiscordStatus.set("Login check after rejection: $result")
+                }
+            }
         }
     )
 

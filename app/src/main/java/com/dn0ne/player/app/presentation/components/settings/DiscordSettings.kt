@@ -39,7 +39,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import com.dn0ne.player.R
+import com.dn0ne.player.app.data.discord.DiscordAccount
 import com.dn0ne.player.app.data.discord.DiscordStatus
+import io.ktor.client.HttpClient
+import org.koin.compose.koinInject
 import com.dn0ne.player.app.presentation.components.NoteCard
 import com.dn0ne.player.app.presentation.components.snackbar.SnackbarController
 import com.dn0ne.player.app.presentation.components.snackbar.SnackbarEvent
@@ -102,14 +105,30 @@ fun DiscordSettings(
         val isLoggedIn = !token.isNullOrBlank()
         val loginRejected by settings.discordLoginRejected.collectAsState()
 
+        val httpClient = koinInject<HttpClient>()
+        val username by settings.discordUsername.collectAsState()
         val loginLauncher = rememberLauncherForActivityResult(
             ActivityResultContracts.StartActivityForResult()
         ) { result ->
             val newToken = result.data?.getStringExtra(DiscordLoginActivity.EXTRA_TOKEN)
             if (result.resultCode == Activity.RESULT_OK && !newToken.isNullOrBlank()) {
-                settings.updateDiscordToken(newToken)
-                settings.updateDiscordRpcEnabled(true)
                 coroutineScope.launch {
+                    DiscordStatus.set("Got login, checking it with Discord…")
+                    when (val check = DiscordAccount.check(httpClient, newToken)) {
+                        is DiscordAccount.Result.Invalid -> {
+                            DiscordStatus.set("Discord says the new login is invalid")
+                            return@launch
+                        }
+                        is DiscordAccount.Result.Valid -> {
+                            DiscordStatus.set("Login OK: ${check.username}")
+                            settings.updateDiscordUsername(check.username)
+                        }
+                        is DiscordAccount.Result.Error -> {
+                            DiscordStatus.set("Couldn't check login (${check.message}), saving anyway")
+                        }
+                    }
+                    settings.updateDiscordToken(newToken)
+                    settings.updateDiscordRpcEnabled(true)
                     SnackbarController.sendEvent(
                         SnackbarEvent(message = R.string.discord_login_success)
                     )
@@ -156,13 +175,14 @@ fun DiscordSettings(
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
-                    text = context.resources.getString(
-                        when {
-                            isLoggedIn && loginRejected -> R.string.discord_login_rejected
-                            isLoggedIn -> R.string.discord_logged_in
-                            else -> R.string.discord_not_logged_in
-                        }
-                    ),
+                    text = when {
+                        isLoggedIn && loginRejected ->
+                            context.resources.getString(R.string.discord_login_rejected)
+                        isLoggedIn && username != null ->
+                            context.resources.getString(R.string.discord_logged_in_as, username)
+                        isLoggedIn -> context.resources.getString(R.string.discord_logged_in)
+                        else -> context.resources.getString(R.string.discord_not_logged_in)
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -173,6 +193,7 @@ fun DiscordSettings(
                     if (isLoggedIn) {
                         settings.updateDiscordRpcEnabled(false)
                         settings.updateDiscordToken(null)
+                        settings.updateDiscordUsername(null)
                         DiscordLoginActivity.clearDiscordWebSession()
                     } else {
                         openLogin()
@@ -187,9 +208,9 @@ fun DiscordSettings(
             }
         }
 
-        val status by DiscordStatus.text.collectAsState()
+        val statusLines by DiscordStatus.lines.collectAsState()
         Text(
-            text = "Status: $status",
+            text = "Status:\n" + statusLines.joinToString("\n"),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.fillMaxWidth()

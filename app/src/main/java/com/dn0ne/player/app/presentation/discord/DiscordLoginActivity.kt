@@ -3,6 +3,7 @@ package com.dn0ne.player.app.presentation.discord
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Intent
+import android.graphics.Bitmap
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
@@ -54,6 +55,8 @@ class DiscordLoginActivity : ComponentActivity() {
             // mobile Chrome user agent with the device's real Chrome version.
             settings.userAgentString = chromeUserAgent(settings.userAgentString)
 
+            // Timers are paused process-wide when a previous login completed
+            resumeTimers()
             addJavascriptInterface(TokenBridge(), "LotusDiscord")
 
             webChromeClient = object : WebChromeClient() {
@@ -75,7 +78,16 @@ class DiscordLoginActivity : ComponentActivity() {
                     return false
                 }
 
+                override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
+                    if (url?.startsWith("https://discord.com/") == true) {
+                        view.evaluateJavascript(CAPTURE_LOGIN_JS, null)
+                    }
+                }
+
                 override fun onPageFinished(view: WebView, url: String?) {
+                    if (url?.startsWith("https://discord.com/") == true) {
+                        view.evaluateJavascript(CAPTURE_LOGIN_JS, null)
+                    }
                     if (isLoggedInUrl(url)) onLoggedIn(view)
                 }
 
@@ -128,7 +140,8 @@ class DiscordLoginActivity : ComponentActivity() {
     }
 
     /**
-     * Like Kizzy: as soon as Discord redirects into the app, stop loading it
+     * Fallback if the login response wasn't captured: as soon as Discord
+     * redirects into the app, stop loading it
      * and hide it, so Discord's web client never starts its own session, then
      * read the token. The page's storage is left untouched.
      */
@@ -147,9 +160,13 @@ class DiscordLoginActivity : ComponentActivity() {
             runOnUiThread {
                 if (delivered) return@runOnUiThread
                 delivered = true
-                // Don't touch the page's storage here: Discord's web app treats
-                // a disappearing token as a logout and revokes it server-side.
+                // Freeze and unload Discord's web app right away so it never
+                // connects with this login itself. Its storage is left alone:
+                // the web app treats a disappearing token as a logout.
+                webView.pauseTimers()
                 webView.stopLoading()
+                webView.visibility = View.GONE
+                webView.loadUrl("about:blank")
                 setResult(Activity.RESULT_OK, Intent().putExtra(EXTRA_TOKEN, token))
                 finish()
             }
@@ -183,6 +200,84 @@ class DiscordLoginActivity : ComponentActivity() {
             CookieManager.getInstance().removeAllCookies(null)
             CookieManager.getInstance().flush()
         }
+
+        /**
+         * Captures the token from Discord's login API response (password or
+         * 2FA step) and withholds that response from Discord's web app, so
+         * the web app never logs in or opens its own connection with it.
+         */
+        private const val CAPTURE_LOGIN_JS = """
+(function() {
+    if (window.__lotusHooked) return;
+    window.__lotusHooked = true;
+    var AUTH = /\/api\/v\d+\/auth\/(login|mfa\/[a-z]+)/;
+
+    function grab(text) {
+        try {
+            var data = JSON.parse(text);
+            if (data && typeof data.token === 'string' && data.token.length > 20) {
+                LotusDiscord.onToken(data.token);
+                try { window.stop(); } catch (e) {}
+                return true;
+            }
+        } catch (e) {}
+        return false;
+    }
+
+    var originalFetch = window.fetch;
+    if (originalFetch) {
+        window.fetch = function(input, init) {
+            var url = typeof input === 'string' ? input : (input && input.url) || '';
+            var result = originalFetch.apply(this, arguments);
+            if (!AUTH.test(url)) return result;
+            return result.then(function(response) {
+                return response.clone().text().then(function(text) {
+                    // Never resolve for Discord's app once the token is ours
+                    if (grab(text)) return new Promise(function() {});
+                    return response;
+                });
+            });
+        };
+    }
+
+    var originalOpen = XMLHttpRequest.prototype.open;
+    XMLHttpRequest.prototype.open = function(method, url) {
+        var xhr = this;
+        if (AUTH.test(String(url || ''))) {
+            var captured = false;
+            var check = function() {
+                if (!captured && xhr.readyState === 4 && grab(xhr.responseText)) captured = true;
+                return captured;
+            };
+            var nativeAdd = xhr.addEventListener;
+            ['onreadystatechange', 'onload', 'onloadend'].forEach(function(prop) {
+                var handler = xhr[prop];
+                xhr[prop] = null;
+                Object.defineProperty(xhr, prop, {
+                    configurable: true,
+                    get: function() { return handler; },
+                    set: function(fn) { handler = fn; }
+                });
+                nativeAdd.call(xhr, prop.slice(2), function(event) {
+                    if (check()) return;
+                    if (handler) handler.call(xhr, event);
+                });
+            });
+            xhr.addEventListener = function(type, fn, options) {
+                if (type === 'readystatechange' || type === 'load' || type === 'loadend') {
+                    return nativeAdd.call(xhr, type, function(event) {
+                        if (check()) return;
+                        if (typeof fn === 'function') fn.call(xhr, event);
+                        else if (fn && fn.handleEvent) fn.handleEvent(event);
+                    }, options);
+                }
+                return nativeAdd.apply(xhr, arguments);
+            };
+        }
+        return originalOpen.apply(this, arguments);
+    };
+})();
+"""
 
         private const val READ_TOKEN_JS = """
 (function() {
