@@ -1,6 +1,11 @@
 package com.dn0ne.player.app.data.discord
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.os.Build
+import android.util.Size
 import androidx.media3.common.C
 import androidx.media3.common.Player
 import com.dn0ne.player.R
@@ -22,6 +27,7 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import java.io.ByteArrayOutputStream
 
 /**
  * Mirrors the player state to the user's Discord profile as a
@@ -41,6 +47,8 @@ class DiscordRichPresence(
         val positionMs: Long,
         val durationMs: Long?,
         val isPlaying: Boolean,
+        val artwork: ByteArray?,
+        val mediaUri: Uri?,
         val capturedAt: Long = System.currentTimeMillis()
     )
 
@@ -107,7 +115,9 @@ class DiscordRichPresence(
             album = metadata.albumTitle?.toString()?.takeIf { it.isNotBlank() },
             positionMs = player.currentPosition.coerceAtLeast(0),
             durationMs = player.duration.takeIf { it != C.TIME_UNSET && it > 0 },
-            isPlaying = player.isPlaying
+            isPlaying = player.isPlaying,
+            artwork = metadata.artworkData,
+            mediaUri = item.localConfiguration?.uri,
         )
     }
 
@@ -195,6 +205,9 @@ class DiscordRichPresence(
     ): JsonObject {
         val applicationId = credentials.applicationId
         val cover = assets.findCoverUrl(track.artist, track.album, track.title)
+            ?: if (settings.discordUploadArtwork.value) {
+                loadArtworkJpeg(track)?.let { assets.uploadArtwork(it) }
+            } else null
         val converted = assets.toDiscordAssets(
             applicationId = applicationId,
             token = credentials.accessToken,
@@ -239,6 +252,40 @@ class DiscordRichPresence(
         }
     }
 
+    /** The track's own cover, scaled down to at most 512 px, as JPEG. */
+    private fun loadArtworkJpeg(track: NowPlaying): ByteArray? = try {
+        val bitmap = track.artwork?.let { bytes ->
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+            var sample = 1
+            while (bounds.outWidth / (sample * 2) >= ARTWORK_SIZE &&
+                bounds.outHeight / (sample * 2) >= ARTWORK_SIZE
+            ) sample *= 2
+            BitmapFactory.decodeByteArray(
+                bytes, 0, bytes.size,
+                BitmapFactory.Options().apply { inSampleSize = sample }
+            )
+        } ?: track.mediaUri?.takeIf { Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q }?.let {
+            // Folder or MediaStore album art when nothing is embedded
+            context.contentResolver.loadThumbnail(it, Size(ARTWORK_SIZE, ARTWORK_SIZE), null)
+        }
+
+        bitmap?.let {
+            val scale = ARTWORK_SIZE.toFloat() / maxOf(it.width, it.height)
+            val scaled = if (scale < 1f) {
+                Bitmap.createScaledBitmap(
+                    it, (it.width * scale).toInt(), (it.height * scale).toInt(), true
+                )
+            } else it
+            ByteArrayOutputStream().use { out ->
+                scaled.compress(Bitmap.CompressFormat.JPEG, 85, out)
+                out.toByteArray()
+            }
+        }
+    } catch (e: Exception) {
+        null
+    }
+
     /** Discord requires activity strings to be 2..128 characters long. */
     private fun fit(text: String): String {
         val trimmed = if (text.length > 128) text.take(127) + "…" else text
@@ -248,6 +295,7 @@ class DiscordRichPresence(
     private companion object {
         const val APP_NAME = "Lotus"
         const val ACTIVITY_TYPE_LISTENING = 2
+        const val ARTWORK_SIZE = 512
         const val STATUS_DISPLAY_NAME = 0
         const val STATUS_DISPLAY_STATE = 1
         const val REFRESH_AHEAD_MS = 24 * 60 * 60_000L

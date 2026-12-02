@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.ArrowBackIosNew
+import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Podcasts
 import androidx.compose.material3.FilledTonalButton
@@ -126,6 +127,16 @@ fun DiscordSettings(
                     settings.updateDiscordRpcEnabled(it)
                 }
             },
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        val uploadArtwork by settings.discordUploadArtwork.collectAsState()
+        SettingSwitch(
+            title = context.resources.getString(R.string.discord_upload_artwork),
+            supportingText = context.resources.getString(R.string.discord_upload_artwork_explain),
+            icon = Icons.Rounded.Image,
+            isChecked = uploadArtwork,
+            onCheckedChange = settings::updateDiscordUploadArtwork,
             modifier = Modifier.fillMaxWidth()
         )
 

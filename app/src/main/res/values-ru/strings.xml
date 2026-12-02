@@ -342,7 +342,9 @@
     <string name="discord_login_title">Вход в Discord</string>
     <string name="discord_login_success">Вход в Discord выполнен</string>
     <string name="discord_note">О функции</string>
-    <string name="discord_note_text">Используется официальный вход Discord для приложений, поэтому Lotus не видит ваш пароль или токен аккаунта. Вход хранится в зашифрованном виде только на этом устройстве и обновляется автоматически, пока вы не выйдете. Для поиска обложки имена исполнителя и альбома отправляются в Deezer.</string>
+    <string name="discord_note_text">Используется официальный вход Discord для приложений, поэтому Lotus не видит ваш пароль или токен аккаунта. Вход хранится в зашифрованном виде только на этом устройстве и обновляется автоматически, пока вы не выйдете. Для поиска обложки имена исполнителя, альбома и трека отправляются в Deezer и Apple iTunes.</string>
     <string name="discord_login_rejected">Discord не принял вход. Выйдите и войдите снова</string>
     <string name="discord_logged_in_as">Вход выполнен: %1$s</string>
+    <string name="discord_upload_artwork">Загружать обложку</string>
+    <string name="discord_upload_artwork_explain">Если обложку не удалось найти в сети, загружать обложку трека на litterbox.catbox.moe (удаляется через 3 дня), чтобы Discord мог её показать</string>
 </resources>

@@ -65,6 +65,7 @@ class Settings(context: Context) {
 
     private val discordRpcEnabledKey = "discord-rpc-enabled"
     private val discordUsernameKey = "discord-username"
+    private val discordUploadArtworkKey = "discord-upload-artwork"
 
     var handleAudioFocus: Boolean
         get() = sharedPreferences.getBoolean(handleAudioFocusKey, true)
@@ -428,6 +429,18 @@ class Settings(context: Context) {
     var discordPendingLogin: String?
         get() = discordTokenStore.readPending()
         set(value) = discordTokenStore.writePending(value)
+
+    private val _discordUploadArtwork = MutableStateFlow(
+        sharedPreferences.getBoolean(discordUploadArtworkKey, false)
+    )
+    val discordUploadArtwork = _discordUploadArtwork.asStateFlow()
+    fun updateDiscordUploadArtwork(value: Boolean) {
+        _discordUploadArtwork.update { value }
+        with(sharedPreferences.edit()) {
+            putBoolean(discordUploadArtworkKey, value)
+            apply()
+        }
+    }
 
     private val _discordUsername = MutableStateFlow(
         sharedPreferences.getString(discordUsernameKey, null)
