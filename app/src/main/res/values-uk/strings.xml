@@ -344,5 +344,6 @@
     <string name="discord_application_id">ID застосунку</string>
     <string name="discord_application_id_explain">Потрібен для показу обкладинки. Створіть застосунок на discord.com/developers і вставте його ID сюди</string>
     <string name="discord_note">Перед увімкненням</string>
-    <string name="discord_note_text">Rich presence працює через вхід у ваш акаунт Discord всередині додатку. Discord офіційно не підтримує це для сторонніх додатків, тому використовуйте на власний ризик. Токен входу зберігається лише на цьому пристрої. Для пошуку обкладинки імена виконавця та альбому надсилаються до Deezer.</string>
+    <string name="discord_note_text">Rich presence працює через вхід у ваш акаунт Discord всередині додатку. Discord офіційно не підтримує це для сторонніх додатків, тому використовуйте на власний ризик. Вхід зберігається в зашифрованому вигляді лише на цьому пристрої, і ви залишаєтеся в системі, доки не вийдете. Для пошуку обкладинки імена виконавця та альбому надсилаються до Deezer.</string>
+    <string name="discord_login_rejected">Discord не прийняв збережений вхід. Вийдіть і увійдіть знову</string>
 </resources>

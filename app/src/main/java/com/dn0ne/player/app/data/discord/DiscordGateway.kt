@@ -24,6 +24,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
@@ -32,12 +33,18 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicReference
 import kotlin.random.Random
 
 /**
  * Minimal Discord gateway client that keeps a session alive and publishes
  * presence updates (opcode 3) for the logged in user.
+ *
+ * To keep traffic close to a normal client it:
+ * - resumes the existing session after a dropped connection instead of
+ *   logging in again (identify),
+ * - backs off exponentially when connections fail,
+ * - sends at most one presence update every few seconds,
+ * - stops completely if Discord rejects the token, instead of retrying.
  */
 class DiscordGateway(
     private val scope: CoroutineScope,
@@ -50,6 +57,11 @@ class DiscordGateway(
 
     private var job: Job? = null
     private var currentToken: String? = null
+
+    // Session state used to resume instead of identifying again
+    @Volatile private var sessionId: String? = null
+    @Volatile private var resumeGatewayUrl: String? = null
+    @Volatile private var sequence: Long? = null
 
     /**
      * Latest activity to show. `JsonNull` clears the presence.
@@ -71,6 +83,7 @@ class DiscordGateway(
         job?.cancel()
         job = null
         currentToken = null
+        clearSession()
     }
 
     fun setActivity(activity: JsonObject?) {
@@ -82,16 +95,23 @@ class DiscordGateway(
         client.close()
     }
 
+    private fun clearSession() {
+        sessionId = null
+        resumeGatewayUrl = null
+        sequence = null
+    }
+
     private class AuthFailedException : Exception()
 
     private suspend fun runLoop(token: String) {
-        var backoffMs = 5_000L
+        var backoffMs = MIN_BACKOFF_MS
         while (scope.isActive) {
+            val startedAt = System.currentTimeMillis()
             try {
                 runSession(token)
-                backoffMs = 5_000L
             } catch (e: AuthFailedException) {
-                Log.w(TAG, "Discord token was rejected")
+                Log.w(TAG, "Discord rejected the saved login, not retrying")
+                clearSession()
                 onAuthFailed()
                 return
             } catch (e: CancellationException) {
@@ -99,14 +119,20 @@ class DiscordGateway(
             } catch (e: Exception) {
                 Log.w(TAG, "Gateway connection failed: ${e.message}")
             }
-            delay(backoffMs)
-            backoffMs = (backoffMs * 2).coerceAtMost(5 * 60_000L)
+
+            // A session that stayed up for a while resets the backoff
+            if (System.currentTimeMillis() - startedAt > 60_000L) {
+                backoffMs = MIN_BACKOFF_MS
+            }
+            delay(backoffMs + Random.nextLong(0, 1_000))
+            backoffMs = (backoffMs * 2).coerceAtMost(MAX_BACKOFF_MS)
         }
     }
 
     private suspend fun runSession(token: String) {
-        client.webSocket(GATEWAY_URL) {
-            val sequence = AtomicReference<Long?>(null)
+        val url = resumeGatewayUrl?.let { "$it/?v=10&encoding=json" } ?: GATEWAY_URL
+
+        client.webSocket(url) {
             val heartbeatAcked = AtomicBoolean(true)
             var heartbeatJob: Job? = null
             var presenceJob: Job? = null
@@ -116,12 +142,24 @@ class DiscordGateway(
                 send(Frame.Text(payload.toString()))
             }
 
+            fun startPresence() {
+                if (presenceJob != null) return
+                presenceJob = launch {
+                    activity.filterNotNull().collect {
+                        sendJson(presenceUpdate(it))
+                        // Discord allows only a few presence updates per
+                        // minute; StateFlow keeps just the latest one meanwhile
+                        delay(PRESENCE_MIN_INTERVAL_MS)
+                    }
+                }
+            }
+
             try {
                 for (frame in incoming) {
                     if (frame !is Frame.Text) continue
                     val message = json.parseToJsonElement(frame.readText()).jsonObject
 
-                    message["s"]?.jsonPrimitive?.longOrNull?.let { sequence.set(it) }
+                    message["s"]?.jsonPrimitive?.longOrNull?.let { sequence = it }
 
                     when (message["op"]?.jsonPrimitive?.intOrNull) {
                         OP_HELLO -> {
@@ -133,51 +171,72 @@ class DiscordGateway(
                                 delay((interval * Random.nextDouble()).toLong())
                                 while (isActive) {
                                     if (!heartbeatAcked.getAndSet(false)) {
-                                        // Zombie connection, force a reconnect
+                                        // Zombie connection: reconnect and resume
                                         this@webSocket.close(
                                             CloseReason(4000, "Heartbeat not acknowledged")
                                         )
                                         return@launch
                                     }
-                                    sendJson(heartbeat(sequence.get()))
+                                    sendJson(heartbeat(sequence))
                                     delay(interval)
                                 }
                             }
 
-                            sendJson(identify(token))
-                        }
-
-                        OP_DISPATCH -> {
-                            val type = message["t"]?.jsonPrimitive?.contentOrNull
-                            if (type == "READY" && presenceJob == null) {
-                                presenceJob = launch {
-                                    activity.filterNotNull().collect {
-                                        sendJson(presenceUpdate(it))
-                                    }
-                                }
+                            val session = sessionId
+                            val seq = sequence
+                            if (session != null && seq != null) {
+                                sendJson(resume(token, session, seq))
+                            } else {
+                                sendJson(identify(token))
                             }
                         }
 
-                        OP_HEARTBEAT -> sendJson(heartbeat(sequence.get()))
+                        OP_DISPATCH -> {
+                            when (message["t"]?.jsonPrimitive?.contentOrNull) {
+                                "READY" -> {
+                                    val data = message["d"]?.jsonObject
+                                    sessionId = data?.get("session_id")
+                                        ?.jsonPrimitive?.contentOrNull
+                                    resumeGatewayUrl = data?.get("resume_gateway_url")
+                                        ?.jsonPrimitive?.contentOrNull
+                                    startPresence()
+                                }
+
+                                "RESUMED" -> startPresence()
+                            }
+                        }
+
+                        OP_HEARTBEAT -> sendJson(heartbeat(sequence))
 
                         OP_HEARTBEAT_ACK -> heartbeatAcked.set(true)
 
                         OP_RECONNECT -> {
-                            close(CloseReason(CloseReason.Codes.NORMAL, "Reconnect requested"))
+                            // Discord asks us to reconnect; the session is resumable
+                            close(CloseReason(4000, "Reconnect requested"))
                         }
 
                         OP_INVALID_SESSION -> {
+                            val resumable = message["d"]?.jsonPrimitive?.booleanOrNull == true
+                            if (!resumable) clearSession()
                             delay(Random.nextLong(1_000, 5_000))
-                            close(CloseReason(CloseReason.Codes.NORMAL, "Invalid session"))
+                            if (resumable) {
+                                close(CloseReason(4000, "Resuming session"))
+                            } else {
+                                // Start a fresh session on the same connection
+                                sendJson(identify(token))
+                            }
                         }
                     }
                 }
 
                 val reason = closeReason.await()
-                if (reason?.code == CLOSE_AUTHENTICATION_FAILED.toShort()) {
-                    throw AuthFailedException()
-                }
+                val code = reason?.code?.toInt()
                 Log.d(TAG, "Gateway closed: $reason")
+                when (code) {
+                    CLOSE_AUTHENTICATION_FAILED -> throw AuthFailedException()
+                    // These codes mean the session can't be resumed
+                    in NON_RESUMABLE_CLOSE_CODES -> clearSession()
+                }
             } finally {
                 heartbeatJob?.cancel()
                 presenceJob?.cancel()
@@ -190,16 +249,28 @@ class DiscordGateway(
         put("d", sequence)
     }
 
+    // Same identify payload as Kizzy, a widely used Android rich presence app
     private fun identify(token: String) = buildJsonObject {
         put("op", OP_IDENTIFY)
         put("d", buildJsonObject {
             put("token", token)
+            put("capabilities", 65)
             put("compress", false)
+            put("large_threshold", 100)
             put("properties", buildJsonObject {
-                put("os", "Android")
-                put("browser", "Discord Android")
-                put("device", "Lotus")
+                put("os", "Windows")
+                put("browser", "Discord Client")
+                put("device", "ktor")
             })
+        })
+    }
+
+    private fun resume(token: String, sessionId: String, sequence: Long) = buildJsonObject {
+        put("op", OP_RESUME)
+        put("d", buildJsonObject {
+            put("token", token)
+            put("session_id", sessionId)
+            put("seq", sequence)
         })
     }
 
@@ -224,11 +295,17 @@ class DiscordGateway(
         const val OP_HEARTBEAT = 1
         const val OP_IDENTIFY = 2
         const val OP_PRESENCE_UPDATE = 3
+        const val OP_RESUME = 6
         const val OP_RECONNECT = 7
         const val OP_INVALID_SESSION = 9
         const val OP_HELLO = 10
         const val OP_HEARTBEAT_ACK = 11
 
         const val CLOSE_AUTHENTICATION_FAILED = 4004
+        val NON_RESUMABLE_CLOSE_CODES = setOf(4007, 4009, 4010, 4011, 4012, 4013, 4014)
+
+        const val MIN_BACKOFF_MS = 5_000L
+        const val MAX_BACKOFF_MS = 10 * 60_000L
+        const val PRESENCE_MIN_INTERVAL_MS = 5_000L
     }
 }

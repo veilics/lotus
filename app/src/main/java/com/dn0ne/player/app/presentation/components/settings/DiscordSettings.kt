@@ -99,6 +99,7 @@ fun DiscordSettings(
         val isEnabled by settings.discordRpcEnabled.collectAsState()
         val token by settings.discordToken.collectAsState()
         val isLoggedIn = !token.isNullOrBlank()
+        val loginRejected by settings.discordLoginRejected.collectAsState()
 
         val loginLauncher = rememberLauncherForActivityResult(
             ActivityResultContracts.StartActivityForResult()
@@ -155,7 +156,11 @@ fun DiscordSettings(
                 )
                 Text(
                     text = context.resources.getString(
-                        if (isLoggedIn) R.string.discord_logged_in else R.string.discord_not_logged_in
+                        when {
+                            isLoggedIn && loginRejected -> R.string.discord_login_rejected
+                            isLoggedIn -> R.string.discord_logged_in
+                            else -> R.string.discord_not_logged_in
+                        }
                     ),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant

@@ -356,5 +356,6 @@
     <string name="discord_application_id">Application ID</string>
     <string name="discord_application_id_explain">Needed to show cover art. Create an application at discord.com/developers and paste its ID here</string>
     <string name="discord_note">Before you enable it</string>
-    <string name="discord_note_text">Rich presence works by signing in to your Discord account inside the app. Discord doesn\'t officially support this for third-party apps, so use it at your own risk. Your login token is stored only on this device. To find cover art, the artist and album names are sent to Deezer.</string>
+    <string name="discord_note_text">Rich presence works by signing in to your Discord account inside the app. Discord doesn\'t officially support this for third-party apps, so use it at your own risk. Your login is encrypted and stored only on this device, and you stay logged in until you log out. To find cover art, the artist and album names are sent to Deezer.</string>
+    <string name="discord_login_rejected">Discord didn\'t accept the saved login. Log out and log in again</string>
 </resources>

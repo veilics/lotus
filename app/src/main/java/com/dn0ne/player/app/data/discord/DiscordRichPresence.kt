@@ -47,8 +47,9 @@ class DiscordRichPresence(
     private val gateway = DiscordGateway(
         scope = scope,
         onAuthFailed = {
-            // Token is no longer valid (password change, logout, etc.)
-            settings.updateDiscordToken(null)
+            // Keep the saved login (only the user logs out), but stop using it
+            // until the app restarts so a bad token isn't retried over and over
+            settings.updateDiscordLoginRejected(true)
         }
     )
 
@@ -117,9 +118,10 @@ class DiscordRichPresence(
                 settings.discordRpcEnabled,
                 settings.discordToken,
                 settings.discordApplicationId,
+                settings.discordLoginRejected,
                 nowPlaying.debounce(1_000)
-            ) { enabled, token, applicationId, track ->
-                State(enabled, token, applicationId, track)
+            ) { enabled, token, applicationId, loginRejected, track ->
+                State(enabled && !loginRejected, token, applicationId, track)
             }.collectLatest { state ->
                 val token = state.token
                 if (!state.enabled || token.isNullOrBlank()) {
@@ -218,7 +220,7 @@ class DiscordRichPresence(
         const val APP_NAME = "Lotus"
         const val ACTIVITY_TYPE_LISTENING = 2
         val SNOWFLAKE = Regex("\\d{17,20}")
-        const val IDLE_DISCONNECT_DELAY_MS = 3 * 60_000L
+        const val IDLE_DISCONNECT_DELAY_MS = 10 * 60_000L
         const val APP_ICON_URL =
             "https://raw.githubusercontent.com/dn0ne/lotus/master/fastlane/metadata/android/en-US/images/icon.png"
     }

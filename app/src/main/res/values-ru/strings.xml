@@ -344,5 +344,6 @@
     <string name="discord_application_id">ID приложения</string>
     <string name="discord_application_id_explain">Нужен для отображения обложки. Создайте приложение на discord.com/developers и вставьте его ID сюда</string>
     <string name="discord_note">Перед включением</string>
-    <string name="discord_note_text">Rich presence работает через вход в ваш аккаунт Discord внутри приложения. Discord официально не поддерживает это для сторонних приложений, поэтому используйте на свой риск. Токен входа хранится только на этом устройстве. Для поиска обложки имена исполнителя и альбома отправляются в Deezer.</string>
+    <string name="discord_note_text">Rich presence работает через вход в ваш аккаунт Discord внутри приложения. Discord официально не поддерживает это для сторонних приложений, поэтому используйте на свой риск. Вход хранится в зашифрованном виде только на этом устройстве, и вы остаётесь в системе, пока не выйдете. Для поиска обложки имена исполнителя и альбома отправляются в Deezer.</string>
+    <string name="discord_login_rejected">Discord не принял сохранённый вход. Выйдите и войдите снова</string>
 </resources>

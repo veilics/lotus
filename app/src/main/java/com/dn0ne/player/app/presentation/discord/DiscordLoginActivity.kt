@@ -4,11 +4,13 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
+import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
 import android.webkit.WebStorage
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -25,6 +27,7 @@ import androidx.activity.OnBackPressedCallback
 class DiscordLoginActivity : ComponentActivity() {
 
     private lateinit var webView: WebView
+    private lateinit var loggingIn: ProgressBar
     private var delivered = false
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -46,11 +49,10 @@ class DiscordLoginActivity : ComponentActivity() {
             settings.databaseEnabled = true
             settings.loadWithOverviewMode = true
             settings.useWideViewPort = true
-            // Discord may refuse or hang on the embedded WebView user agent,
-            // so present it as regular mobile Chrome
-            settings.userAgentString = settings.userAgentString
-                .replace("; wv", "")
-                .replace(Regex("Version/\\d+\\.\\d+ "), "")
+            // Some vendors (e.g. Motorola) build WebView user agents that
+            // Discord can't parse, leaving the login page blank. Use a clean
+            // mobile Chrome user agent with the device's real Chrome version.
+            settings.userAgentString = chromeUserAgent(settings.userAgentString)
 
             addJavascriptInterface(TokenBridge(), "LotusDiscord")
 
@@ -62,21 +64,33 @@ class DiscordLoginActivity : ComponentActivity() {
             }
 
             webViewClient = object : WebViewClient() {
-                override fun onPageFinished(view: WebView, url: String?) {
-                    tryReadToken(view, url)
+                override fun shouldOverrideUrlLoading(
+                    view: WebView,
+                    request: WebResourceRequest
+                ): Boolean {
+                    if (isLoggedInUrl(request.url.toString())) {
+                        onLoggedIn(view)
+                        return true
+                    }
+                    return false
                 }
 
-                // Discord is a single page app, so navigation after login
-                // happens without a full page load
+                override fun onPageFinished(view: WebView, url: String?) {
+                    if (isLoggedInUrl(url)) onLoggedIn(view)
+                }
+
+                // Discord is a single page app, so the redirect after login
+                // usually happens without a full page load
                 override fun doUpdateVisitedHistory(
                     view: WebView,
                     url: String?,
                     isReload: Boolean
                 ) {
-                    tryReadToken(view, url)
+                    if (isLoggedInUrl(url)) onLoggedIn(view)
                 }
             }
         }
+        loggingIn = ProgressBar(this).apply { visibility = View.GONE }
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -88,6 +102,12 @@ class DiscordLoginActivity : ComponentActivity() {
             addView(
                 webView,
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
+            )
+            addView(
+                loggingIn,
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, 0, 1f).apply {
+                    gravity = Gravity.CENTER
+                }
             )
         }
         setContentView(root)
@@ -101,10 +121,22 @@ class DiscordLoginActivity : ComponentActivity() {
         webView.loadUrl(LOGIN_URL)
     }
 
-    private fun tryReadToken(view: WebView, url: String?) {
-        if (url == null || delivered) return
-        if (!url.startsWith("https://discord.com/")) return
-        if (url.contains("/login") || url.contains("/register")) return
+    private fun isLoggedInUrl(url: String?): Boolean {
+        if (url == null || !url.startsWith("https://discord.com/")) return false
+        val path = url.removePrefix("https://discord.com").substringBefore('?')
+        return path == "/app" || path.startsWith("/app/") || path.startsWith("/channels/")
+    }
+
+    /**
+     * Like Kizzy: as soon as Discord redirects into the app, stop loading it
+     * and hide it, so Discord's web client never starts its own session, then
+     * read the token. The page's storage is left untouched.
+     */
+    private fun onLoggedIn(view: WebView) {
+        if (delivered) return
+        view.stopLoading()
+        view.visibility = View.GONE
+        loggingIn.visibility = View.VISIBLE
         view.evaluateJavascript(READ_TOKEN_JS, null)
     }
 
@@ -135,6 +167,16 @@ class DiscordLoginActivity : ComponentActivity() {
     companion object {
         const val EXTRA_TOKEN = "discord-token"
         private const val LOGIN_URL = "https://discord.com/login"
+
+        private fun chromeUserAgent(defaultUserAgent: String): String {
+            val chromeVersion = Regex("Chrome/([\\d.]+)").find(defaultUserAgent)
+                ?.groupValues?.get(1)
+                ?.substringBefore('.')
+                ?.let { "$it.0.0.0" }
+                ?: "131.0.0.0"
+            return "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 " +
+                    "(KHTML, like Gecko) Chrome/$chromeVersion Mobile Safari/537.36"
+        }
 
         fun clearDiscordWebSession() {
             WebStorage.getInstance().deleteAllData()

@@ -15,6 +15,10 @@ import kotlinx.coroutines.flow.update
 
 class Settings(context: Context) {
     private val sharedPreferences = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+    private val discordTokenStore = DiscordTokenStore(context).also {
+        // Earlier test builds kept the token unencrypted here
+        sharedPreferences.edit().remove("discord-token").apply()
+    }
 
     private val handleAudioFocusKey = "audio-focus"
 
@@ -57,7 +61,6 @@ class Settings(context: Context) {
     private val gridPlaylistsKey = "grid-playlists"
 
     private val discordRpcEnabledKey = "discord-rpc-enabled"
-    private val discordTokenKey = "discord-token"
     private val discordApplicationIdKey = "discord-application-id"
 
     var handleAudioFocus: Boolean
@@ -404,16 +407,24 @@ class Settings(context: Context) {
         }
     }
 
-    private val _discordToken = MutableStateFlow(
-        sharedPreferences.getString(discordTokenKey, null)
-    )
+    private val _discordToken = MutableStateFlow(discordTokenStore.read())
     val discordToken = _discordToken.asStateFlow()
+
+    /** Saves the token (encrypted). Only cleared when the user logs out. */
     fun updateDiscordToken(value: String?) {
         _discordToken.update { value }
-        with(sharedPreferences.edit()) {
-            if (value == null) remove(discordTokenKey) else putString(discordTokenKey, value)
-            apply()
-        }
+        discordTokenStore.write(value)
+        _discordLoginRejected.update { false }
+    }
+
+    /**
+     * Set when Discord refuses the saved login. Kept in memory only, so the
+     * saved login is tried again the next time the app starts.
+     */
+    private val _discordLoginRejected = MutableStateFlow(false)
+    val discordLoginRejected = _discordLoginRejected.asStateFlow()
+    fun updateDiscordLoginRejected(value: Boolean) {
+        _discordLoginRejected.update { value }
     }
 
     private val _discordApplicationId = MutableStateFlow(
