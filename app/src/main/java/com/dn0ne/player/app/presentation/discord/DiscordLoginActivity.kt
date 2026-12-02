@@ -31,7 +31,8 @@ class DiscordLoginActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // Start from a clean session so the login page is always shown
+        // Start from a clean session so the login page is always shown.
+        // Safe here because no Discord page is running yet.
         clearDiscordWebSession()
 
         val progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
@@ -114,8 +115,9 @@ class DiscordLoginActivity : ComponentActivity() {
             runOnUiThread {
                 if (delivered) return@runOnUiThread
                 delivered = true
+                // Don't touch the page's storage here: Discord's web app treats
+                // a disappearing token as a logout and revokes it server-side.
                 webView.stopLoading()
-                clearDiscordWebSession()
                 setResult(Activity.RESULT_OK, Intent().putExtra(EXTRA_TOKEN, token))
                 finish()
             }
@@ -124,6 +126,8 @@ class DiscordLoginActivity : ComponentActivity() {
 
     override fun onDestroy() {
         webView.removeJavascriptInterface("LotusDiscord")
+        webView.stopLoading()
+        webView.loadUrl("about:blank")
         webView.destroy()
         super.onDestroy()
     }
